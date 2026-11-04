@@ -200,8 +200,25 @@ function Get-ComfyUrl {
     return $value
 }
 
+function Get-AiPromptConfigPath {
+    if ($env:WORKSTATION_AI_CONFIG) { return [IO.Path]::GetFullPath($env:WORKSTATION_AI_CONFIG) }
+    return Join-Path $root 'AI提示词配置.json'
+}
+
+function Initialize-AiPromptConfig {
+    # Only create a local copy on first launch; never overwrite personal settings.
+    if ($env:WORKSTATION_AI_CONFIG) { return }
+    $configPath = Get-AiPromptConfigPath
+    $examplePath = Join-Path $root 'AI提示词配置.example.json'
+    if ((Test-Path -LiteralPath $configPath) -or -not (Test-Path -LiteralPath $examplePath -PathType Leaf)) { return }
+    try { [IO.File]::Copy($examplePath, $configPath, $false) }
+    catch { if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) { throw } }
+}
+
+Initialize-AiPromptConfig
+
 function Get-AiPromptConfig {
-    $configPath = Join-Path $root 'AI提示词配置.json'
+    $configPath = Get-AiPromptConfigPath
     if (-not (Test-Path $configPath -PathType Leaf)) { throw '找不到 AI提示词配置.json。' }
     return Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 }
@@ -221,7 +238,7 @@ function Invoke-AiPrompt {
     if (-not $model) { throw '配置文件中不存在所选 AI 模型 ID。' }
     $template = @($config.'提示词模板') | Where-Object { [string]$_.id -eq [string]$RequestData.templateId } | Select-Object -First 1
     if (-not $template) { throw '配置文件中不存在所选提示词模板。' }
-    if (-not $model.api_key -or [string]$model.api_key -match '^请在这里') { throw '请先在 AI提示词配置.json 中填写所选模型的 API Key。' }
+    if (-not $model.api_key -or [string]$model.api_key -match '^请在这里') { throw '请点击 AI 模型旁的齿轮，在配置页填写所选模型的 API Key 并保存。' }
 
     $question = [string]$RequestData.question
     if ([string]::IsNullOrWhiteSpace($question)) { throw '请输入用于生成提示词的创意或要求。' }
@@ -3409,6 +3426,7 @@ try { $Host.UI.RawUI.WindowTitle = 'MiniMax H3 工作站服务' } catch {}
 Start-PerfCollector
 
 . (Join-Path $root "lora-library.ps1")
+. (Join-Path $root "ai-settings.ps1")
 
 while ($listener.IsListening -and -not $script:UpdateRestartPending) {
     $ctx = $listener.GetContext()
@@ -3417,14 +3435,15 @@ while ($listener.IsListening -and -not $script:UpdateRestartPending) {
         $path = $ctx.Request.Url.AbsolutePath
         $method = $ctx.Request.HttpMethod.ToUpperInvariant()
 
-        if (Invoke-LoraLibraryRoute $ctx $path $method) { }
+        if (Invoke-AiSettingsRoute $ctx $path $method) { }
+        elseif (Invoke-LoraLibraryRoute $ctx $path $method) { }
         elseif ($path -eq '/api/ai-config' -and $method -eq 'GET') {
             $config = Get-AiPromptConfig
-            $models = @($config.'模型') | ForEach-Object { [pscustomobject]@{ id = [string]$_.id; supportsImages = [bool]$_.supports_images } }
-            $templates = @($config.'提示词模板') | ForEach-Object {
+            $models = @(@($config.'模型') | Where-Object { $null -ne $_ } | ForEach-Object { [pscustomobject]@{ id = [string]$_.id; supportsImages = [bool]$_.supports_images } })
+            $templates = @(@($config.'提示词模板') | Where-Object { $null -ne $_ } | ForEach-Object {
                 $templateName = if ($_.name) { [string]$_.name } else { [string]$_.id }
                 [pscustomobject]@{ id = [string]$_.id; name = $templateName }
-            }
+            })
             Send-Json $ctx @{ models = $models; templates = $templates; defaultModel = [string]$config.'默认模型'; defaultTemplate = [string]$config.'默认模板' }
         }
         elseif ($path -eq '/api/ai-prompt' -and $method -eq 'POST') {

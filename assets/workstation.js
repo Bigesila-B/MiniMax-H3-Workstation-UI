@@ -1,4 +1,5 @@
-import { createLoraLibrary } from "./lora-library.js?v=20261012-7";
+import { createLoraLibrary } from "./lora-library.js?v=20261104-5";
+import { createAiSettingsModal } from "./ai-settings-modal.js?v=20261104-5";
 
 const WORKFLOW_FILES = {
   t2v: "minimaxH3文生视频基础加速流.json",
@@ -167,10 +168,12 @@ const loraLibrary = createLoraLibrary({
     else state.loras = state.loras.map((item) => ({ ...item, name: findModelName(names, item.name) || item.name }));
     renderLoras(); saveSettings();
   },
-  add: (name) => {
-    if (state.loras.some((item) => item.name === name)) return;
+  add: (name, strength = 1) => {
+    const existing = state.loras.find((item) => item.name === name);
+    if (existing && existing.active !== false) return;
     state.loraModeDefaults = false;
-    state.loras.push({ name, strength: 1, active: true });
+    if (existing) existing.active = true;
+    else state.loras.push({ name, strength: Number.isFinite(strength) ? Math.max(-4, Math.min(4, strength)) : 1, active: true });
     renderLoras(); saveSettings();
   },
   remove: (names) => {
@@ -572,23 +575,33 @@ function updateMode(mode) {
   saveSettings();
 }
 
-async function loadAiPromptConfig() {
+let aiConfigRequest = 0;
+let aiConfigRefreshTimer;
+function refreshAiPromptConfig() {
+  clearTimeout(aiConfigRefreshTimer);
+  aiConfigRefreshTimer = setTimeout(() => loadAiPromptConfig({ quiet: true }), 120);
+}
+async function loadAiPromptConfig({ quiet = false } = {}) {
+  const requestId = ++aiConfigRequest;
   try {
     const config = await fetchJson("/api/ai-config", {}, 15000);
+    if (requestId !== aiConfigRequest) return;
     state.aiConfig = config;
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || "{}");
+    const preferredModel = elements.aiModelSelect.value || stored.aiModel || config.defaultModel;
+    const preferredTemplate = elements.aiTemplateSelect.value || stored.aiTemplate || config.defaultTemplate;
     elements.aiModelSelect.replaceChildren();
     elements.aiTemplateSelect.replaceChildren();
     config.models.forEach((item) => appendOption(elements.aiModelSelect, item.id, item.id));
     config.templates.forEach((item) => appendOption(elements.aiTemplateSelect, item.id, item.name));
-    const preferredModel = stored.aiModel || config.defaultModel;
-    const preferredTemplate = stored.aiTemplate || config.defaultTemplate;
-    if (config.models.some((item) => item.id === preferredModel)) elements.aiModelSelect.value = preferredModel;
-    if (config.templates.some((item) => item.id === preferredTemplate)) elements.aiTemplateSelect.value = preferredTemplate;
+    elements.aiModelSelect.value = config.models.some((item) => item.id === preferredModel) ? preferredModel : config.defaultModel || config.models[0]?.id || "";
+    elements.aiTemplateSelect.value = config.templates.some((item) => item.id === preferredTemplate) ? preferredTemplate : config.defaultTemplate || config.templates[0]?.id || "";
     // 选项已就绪，之后 saveSettings 直接读下拉即可，不再需要暂存值兜底。
     pendingAiSelection = { model: "", template: "" };
     elements.generateAiPromptButton.disabled = !config.models.length || !config.templates.length;
+    saveSettings();
   } catch (error) {
+    if (requestId !== aiConfigRequest || quiet) return;
     elements.aiModelSelect.replaceChildren();
     elements.aiTemplateSelect.replaceChildren();
     appendOption(elements.aiModelSelect, "", "配置读取失败");
@@ -1968,6 +1981,7 @@ async function generate() {
       body: JSON.stringify({ comfyUrl, config }),
     }, 120000);
 
+    loraLibrary.recordUsed(config.loras.filter((item) => item.active !== false && item.name).map((item) => item.name));
     // 服务端在缺少可选节点时会自动降级并附带 warnings，这里给用户一个简短提示（不影响本次出片）。
     reportBuildWarnings(result.warnings);
 
@@ -2815,6 +2829,10 @@ function bindEvents() {
   elements.generateAiPromptButton.addEventListener("click", generateAiPrompt);
   elements.aiModelSelect.addEventListener("change", saveSettings);
   elements.aiTemplateSelect.addEventListener("change", saveSettings);
+  createAiSettingsModal({ getSelection: () => ({ model: elements.aiModelSelect.value, template: elements.aiTemplateSelect.value }), onSave: refreshAiPromptConfig, toast });
+  window.addEventListener("storage", (event) => { if (event.key === "h3ui-ai-config-changed") refreshAiPromptConfig(); });
+  window.addEventListener("focus", refreshAiPromptConfig);
+  try { const channel = new BroadcastChannel("h3ui-ai-config"); channel.addEventListener("message", (event) => { if (event.data?.type === "saved") refreshAiPromptConfig(); }); } catch {}
   elements.aiReadImages.addEventListener("change", saveSettings);
   elements.durationRange.addEventListener("input", () => syncDuration(elements.durationRange.value));
   elements.durationNumber.addEventListener("change", () => syncDuration(elements.durationNumber.value));

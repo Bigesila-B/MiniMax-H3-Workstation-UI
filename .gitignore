@@ -3,10 +3,12 @@
 Thumbs.db
 Desktop.ini
 
-# 本地配置默认忽略；发行时只显式提交已清空 Key 的 AI提示词配置.json
+# 真实 AI 配置只保留本机；仓库与发行包只提供 example 示例
 AI提示词配置.json
 AI提示词配置*.local.json
 AI提示词配置*.secret.json
+AI提示词配置.json.bak
+AI提示词配置.json.*.tmp
 
 # 通用环境目录
 node_modules/

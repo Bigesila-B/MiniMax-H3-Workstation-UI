@@ -6,9 +6,10 @@
   <meta name="theme-color" content="#f6f7f9">
   <meta name="description" content="使用本地 ComfyUI 与当前目录加速工作流的 MiniMax H3 视频工作站">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/assets/workstation.css?v=20261012-7">
+  <link rel="stylesheet" href="/assets/workstation.css?v=20261104-5">
   <title>MiniMax H3 视频工作站</title>
-  <link rel="stylesheet" href="/assets/lora-library.css?v=20261012-7">
+  <link rel="stylesheet" href="/assets/lora-library.css?v=20261104-5">
+  <link rel="stylesheet" href="/assets/ai-settings.css?v=20261104-5">
 </head>
 <body>
   <div class="app-shell">
@@ -130,15 +131,16 @@
             <textarea id="promptInput" rows="7" maxlength="12000" placeholder="可以输入简单想法，再点击 AI 生成提示词；也可以直接填写最终视频提示词。"></textarea>
             <span class="textarea-meta"><span>AI 生成结果会直接覆盖并填入这个提示词框；模型拒答或想改输入时，点右下角「撤回」可恢复生成前的内容。</span><span class="textarea-meta-right"><button class="prompt-undo-button hidden" id="promptUndoButton" type="button" title="撤回到 AI 生成前的提示词">↩ 撤回</button><span id="promptCount">0 / 12000</span></span></span>
           </label>
+          <div class="ai-config-heading"><span>AI 提示词选配</span><button type="button" class="ai-settings-gear" id="aiSettingsLink" aria-haspopup="dialog" aria-controls="aiSettingsDialog" aria-expanded="false" title="配置模型和提示词模板" aria-label="配置 AI 模型和提示词模板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 3.5h4.6l.6 2.4 2 .9 2.2-.7 2.3 4-1.7 1.8v2.2l1.7 1.8-2.3 4-2.2-.7-2 .9-.6 2.4H9.7l-.6-2.4-2-.9-2.2.7-2.3-4 1.7-1.8v-2.2L2.6 10l2.3-4 2.2.7 2-.9.6-2.3Z" transform="translate(0 -1) scale(1 .95)"/><circle cx="12" cy="11.5" r="3"/></svg></button></div>
           <div class="ai-prompt-controls">
-            <label class="field">
-              <span>AI 模型 ID</span>
+            <div class="field">
+              <label for="aiModelSelect">AI 模型 ID</label>
               <select id="aiModelSelect"><option value="">正在读取配置…</option></select>
-            </label>
-            <label class="field">
-              <span>提示词模板</span>
+            </div>
+            <div class="field">
+              <label for="aiTemplateSelect">提示词模板</label>
               <select id="aiTemplateSelect"><option value="">正在读取配置…</option></select>
-            </label>
+            </div>
             <label class="switch-control image-reading-switch">
               <input id="aiReadImages" type="checkbox" checked>
               <span class="switch-track" aria-hidden="true"></span>
@@ -146,7 +148,7 @@
             </label>
           </div>
           <p class="config-hint hidden" id="promptDirectorHint"></p>
-          <p class="config-hint" id="aiPromptHint">模型 URL、API Key 和提示词模板只从工作流目录下的「AI提示词配置.json」读取，不会发送给浏览器。</p>
+          <p class="config-hint" id="aiPromptHint">点击选配区右上方的齿轮，统一配置模型和模板，保存后立即生效。已保存的 API Key 不会回显。</p>
         </section>
 
         <section class="panel timing-panel" id="timingPanel">
@@ -251,13 +253,10 @@
               </label>
             </div>
 
-            <details class="ll-library-disclosure" id="loraLibraryPanel">
-              <summary aria-controls="loraLibrary">
-                <span class="ll-library-title">LoRA 模型库<span class="ll-header-count" id="loraLibraryCount">尚未扫描</span></span>
-                <span class="ll-library-toggle" id="loraLibraryToggle">展开模型库</span>
-              </summary>
+            <div class="ll-library-launcher" id="loraLibraryPanel">
+              <button id="openLoraLibrary" type="button" aria-haspopup="dialog" aria-controls="llBrowser" aria-expanded="false"><span class="ll-launcher-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span><span class="ll-launcher-copy"><strong>LoRA 模型库</strong><span id="loraLibraryCount">扫描后可浏览本地模型</span></span><span class="ll-launcher-action">选择模型<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span></button>
               <div id="loraLibrary"></div>
-            </details>
+            </div>
             <div class="ll-active-heading"><div><h4>本次生成已选 LoRA</h4><p>支持多项叠加；启停与强度只影响生成配置。手动修改后，切换模式会保留当前列表。</p></div><button class="button secondary small-button" id="addLoraButton" type="button">添加配置行</button></div>
             <div class="lora-list" id="loraList"></div>
             <p class="empty-hint hidden" id="loraEmpty">当前未启用 LoRA。TE-Speed 仍会运行，但可能失去工作流默认的 Turbo LoRA 加速效果。</p>
@@ -435,7 +434,12 @@
     </main>
   </div>
 
+  <dialog id="aiSettingsDialog" class="ai-settings-dialog settings-embedded" aria-labelledby="aiSettingsTitle">
+    <header class="ai-settings-dialog-header"><div><span class="eyebrow">AI / PREFERENCES</span><h2 id="aiSettingsTitle">AI 模型与提示词模板</h2></div><button type="button" class="ai-settings-close" data-ai-settings-close aria-label="关闭 AI 配置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+    <div id="aiSettingsContent" class="ai-settings-dialog-content"></div>
+    <footer id="aiSettingsFooter" class="ai-settings-dialog-footer" hidden></footer>
+  </dialog>
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>
-  <script type="module" src="/assets/workstation.js?v=20261012-7"></script>
+  <script type="module" src="/assets/workstation.js?v=20261104-5"></script>
 </body>
 </html>

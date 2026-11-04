@@ -157,12 +157,17 @@ function Get-LoraLibrary([string]$Comfy, [bool]$Fresh = $false) {
         $description = if ($custom.PSObject.Properties['description']) { [string]$custom.description } elseif ($metadata.notes) { [string]$metadata.notes } elseif ($metadata.modelDescription) { [string]$metadata.modelDescription } else { '' }
         $description = [Net.WebUtility]::HtmlDecode(($description -replace '<[^>]*>', ' '))
         $favorite = if ($custom.PSObject.Properties['favorite']) { [bool]$custom.favorite } else { [bool]$metadata.favorite }
+        $recommendedStrength = $null
+        $rawStrength = if ($custom.PSObject.Properties['recommendedStrength']) { $custom.recommendedStrength } elseif ($null -ne $metadata.recommended_strength) { $metadata.recommended_strength } else { $metadata.recommendedStrength }
+        $parsedStrength = 0.0
+        if ($null -ne $rawStrength -and [double]::TryParse([string]$rawStrength, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$parsedStrength) -and -not [double]::IsNaN($parsedStrength) -and -not [double]::IsInfinity($parsedStrength) -and $parsedStrength -ge -4 -and $parsedStrength -le 4) { $recommendedStrength=$parsedStrength }
+        $triggerWords = if ($custom.PSObject.Properties['triggerWords']) { [string]$custom.triggerWords } elseif ($metadata.trainedWords) { @($metadata.trainedWords) -join ', ' } elseif ($metadata.trigger_words) { @($metadata.trigger_words) -join ', ' } else { '' }
         $type = if ($preview) { [IO.Path]::GetExtension($preview).TrimStart('.').ToLowerInvariant() } else { '' }
         $revision = if ($preview) { (Get-Item -LiteralPath $preview).LastWriteTimeUtc.Ticks.ToString() } else { '0' }
         if ($poster) { $revision += '-' + (Get-Item -LiteralPath $poster).LastWriteTimeUtc.Ticks.ToString() }
-        $items += [pscustomobject]@{ id=$id; name=$name; title=$title; author=$author; baseModel=$baseModel; description=$description; favorite=$favorite; size=$size; updatedAt=$updated; revision=$revision; path=if ($path) { $path } else { $name }; local=[bool]$path; mediaType=$type; hasPreview=[bool]$preview; hasPoster=[bool]$poster; filePath=$path; previewPath=$preview; posterPath=$poster; modelRoot=$directory }
+        $items += [pscustomobject]@{ id=$id; name=$name; title=$title; author=$author; baseModel=$baseModel; description=$description; favorite=$favorite; recommendedStrength=$recommendedStrength; triggerWords=$triggerWords; size=$size; updatedAt=$updated; revision=$revision; path=if ($path) { $path } else { $name }; local=[bool]$path; mediaType=$type; hasPreview=[bool]$preview; hasPoster=[bool]$poster; filePath=$path; previewPath=$preview; posterPath=$poster; modelRoot=$directory }
     }
-    $data = [pscustomobject]@{ items=$items; local=($roots.Count -gt 0); note=if ($roots.Count -eq 0) { '未定位本机 LoRA 目录：可浏览和编辑资料；下载与删除需连接本机 ComfyUI，或设置 WORKSTATION_LORA_ROOTS。' } else { '' } }
+    $data = [pscustomobject]@{ items=$items; local=($roots.Count -gt 0); note=if ($roots.Count -eq 0) { '未定位本机 LoRA 目录，部分预览和文件信息可能不可用。可设置 WORKSTATION_LORA_ROOTS 指定模型目录。' } else { '' } }
     $script:LoraLibraryCache[$Comfy] = @{ at=Get-Date; data=$data }
     return $data
 }
@@ -266,7 +271,7 @@ function Invoke-LoraLibraryRoute($Context, [string]$Path, [string]$Method) {
     $comfy=Get-ComfyUrl $Context.Request $body
     if ($Path -eq '/api/lora-library' -and $Method -eq 'GET') {
         $library=Get-LoraLibrary $comfy ($Context.Request.QueryString['fresh'] -eq '1')
-        $public=@($library.items | Select-Object id,name,title,author,baseModel,description,favorite,size,updatedAt,revision,path,local,mediaType,hasPreview,hasPoster)
+        $public=@($library.items | Select-Object id,name,title,author,baseModel,description,favorite,recommendedStrength,triggerWords,size,updatedAt,revision,path,local,mediaType,hasPreview,hasPoster)
         Send-Json $Context @{ items=$public; local=$library.local; note=$library.note }
         return $true
     }
@@ -330,6 +335,20 @@ function Invoke-LoraLibraryRoute($Context, [string]$Path, [string]$Method) {
             $record | Add-Member -NotePropertyName $field -NotePropertyValue $value -Force
         }
         if (-not $record.title) { throw '请填写 LoRA 名称。' }
+        if ($body.PSObject.Properties['recommendedStrength']) {
+            $strength=$null
+            if ($null -ne $body.recommendedStrength -and [string]$body.recommendedStrength -ne '') {
+                $parsed=0.0
+                if ($body.recommendedStrength -is [bool] -or -not [double]::TryParse([string]$body.recommendedStrength,[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$parsed) -or [double]::IsNaN($parsed) -or [double]::IsInfinity($parsed) -or $parsed -lt -4 -or $parsed -gt 4) { throw '推荐强度必须在 -4 至 4 之间。' }
+                $strength=$parsed
+            }
+            $record | Add-Member -NotePropertyName recommendedStrength -NotePropertyValue $strength -Force
+        }
+        if ($body.PSObject.Properties['triggerWords']) {
+            $words=([string]$body.triggerWords).Trim()
+            if ($words.Length -gt 2000) { throw '触发词不能超过 2000 个字符。' }
+            $record | Add-Member -NotePropertyName triggerWords -NotePropertyValue $words -Force
+        }
         $store | Add-Member -NotePropertyName $entry.id -NotePropertyValue $record -Force
         Save-LoraStore $store
     } elseif ($Path -eq '/api/lora-library/favorite') {

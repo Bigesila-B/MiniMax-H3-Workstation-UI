@@ -1,0 +1,29 @@
+{
+  "说明": [
+    "这是公开示例，不包含真实的 API 地址或密钥。",
+    "首次启动工作站时会复制为本机的 AI提示词配置.json，已有配置不会被覆盖。",
+    "点击主页面 AI 提示词选配区的齿轮，在弹窗中填写自己的模型 ID、接口地址和 API Key 后保存。",
+    "AI提示词配置.json 及其备份只保留本机，不要提交到 GitHub。"
+  ],
+  "默认模型": "your-model-id",
+  "默认模板": "general-video",
+  "模型": [
+    {
+      "id": "your-model-id",
+      "url": "https://api.example.com/v1",
+      "api_key": "",
+      "supports_images": true,
+      "temperature": 0.7,
+      "max_tokens": 8192,
+      "retry_count": 2,
+      "fallback_to_text_on_image_error": true
+    }
+  ],
+  "提示词模板": [
+    {
+      "id": "general-video",
+      "name": "通用视频提示词",
+      "system_prompt": "你是一位视频提示词编辑。根据用户的创意或参考图片，写出清晰、连贯的视频提示词，描述主体、动作、环境、镜头运动和光线。保留用户的关键要求，避免互相矛盾的细节，只输出可直接使用的提示词。"
+    }
+  ]
+}

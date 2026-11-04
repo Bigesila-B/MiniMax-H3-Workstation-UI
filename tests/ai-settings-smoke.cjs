@@ -1,0 +1,108 @@
+// Uses an isolated server/config and a fake AI endpoint. Never submits GPU work.
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const assert = require('assert/strict');
+const crypto = require('crypto');
+const {spawn, spawnSync} = require('child_process');
+const {chromium} = require('playwright');
+const ROOT = path.resolve(__dirname, '..');
+const TEMP = path.join(ROOT, '.workbuddy', 'tmp', 'ai-settings-check');
+const CONFIG = path.join(TEMP, 'config.json');
+const BASE = 'http://127.0.0.1:8911';
+const FAKE_AI = 'http://127.0.0.1:8912/v1';
+const secret = 'fixture-secret-one', replacement = 'fixture-secret-replacement';
+const digest = (file) => fs.existsSync(file) ? crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') : null;
+const realConfig = path.join(ROOT, 'AI提示词配置.json'), realBefore = digest(realConfig);
+const checks = [];
+function check(name, condition) { assert.ok(condition, name); checks.push(name); }
+const read = () => JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, ''));
+const api = async () => (await fetch(BASE+'/api/ai-settings')).json();
+const post = (body, headers = {}) => fetch(BASE+'/api/ai-settings', {method:'POST',headers:{'Content-Type':'application/json','X-H3UI-Config':'1',...headers},body:JSON.stringify(body)});
+const writable = (view) => ({...view,models:view.models.map(m=>({...m,apiKey:'',clearApiKey:false}))});
+let server, browser, log, captured;
+const upstream = http.createServer((req,res)=>{
+  let text='';req.on('data',b=>text+=b);req.on('end',()=>{captured={body:JSON.parse(text),authorization:req.headers.authorization};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({choices:[{message:{content:'A cinematic landscape.'}}]}));});
+});
+(async()=>{
+  fs.mkdirSync(TEMP,{recursive:true});
+  const fixture={'说明':'Preserve this field','默认模型':'fixture-vision','默认模板':'fixture-template',模型:[{id:'fixture-vision',url:FAKE_AI,api_key:secret,supports_images:true,temperature:0.7,max_tokens:8192,retry_count:2,timeout_seconds:123,custom_field:'keep'},{id:'fixture-text',url:FAKE_AI,api_key:'fixture-secret-two',supports_images:false,temperature:0.5,max_tokens:4096,retry_count:0}],提示词模板:[{id:'fixture-template',name:'电影镜头',system_prompt:'Turn ideas into clear cinematic prompts.'},{id:'fixture-empty',name:'直接使用输入',system_prompt:''}]};
+  fs.writeFileSync(CONFIG,JSON.stringify(fixture,null,2));
+  // Refuse to use a port already owned by another service.
+  try { await fetch(BASE+'/',{signal:AbortSignal.timeout(500)}); throw new Error('Port 8911 already in use'); } catch(e) { if(e.message==='Port 8911 already in use')throw e; }
+  await new Promise((resolve,reject)=>{upstream.once('error',reject);upstream.listen(8912,'127.0.0.1',resolve);});
+  log=fs.openSync(path.join(TEMP,'server.log'),'w');
+  server=spawn('powershell',['-NoProfile','-File','server.ps1'],{cwd:ROOT,env:{...process.env,WORKSTATION_PORT:'8911',WORKSTATION_AI_CONFIG:CONFIG,WORKSTATION_LORA_DATA:path.join(TEMP,'lora-data')},windowsHide:true,stdio:['ignore',log,log]});
+  let ready=false;for(let i=0;i<60;i++){try{const r=await fetch(BASE+'/api/ai-settings',{signal:AbortSignal.timeout(1000)});if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,250));}
+  assert.ok(ready,'Isolated server started');
+  const first=await api();
+  check('Editor reads models, full templates and default selections',first.models.length===2&&first.templates[0].systemPrompt.includes('cinematic')&&first.defaultModel==='fixture-vision');
+  check('Stored keys never appear in editor response',!JSON.stringify(first).includes(secret)&&first.models[0].hasApiKey&&!('api_key' in first.models[0]));
+  const publicConfig=await(await fetch(BASE+'/api/ai-config')).json();check('Generation dropdown API stays minimal',!JSON.stringify(publicConfig).includes('http')&&!JSON.stringify(publicConfig).includes(secret)&&!('systemPrompt' in publicConfig.templates[0]));
+  const originalHash=digest(CONFIG);
+  let invalid=writable(first);invalid.models[1].id=invalid.models[0].id;
+  check('Duplicate IDs are rejected without changing the file',(await post(invalid)).status===400&&digest(CONFIG)===originalHash);
+  invalid=writable(first);invalid.models[0].url='file:///C:/private';check('Non-HTTP model URLs are rejected',(await post(invalid)).status===400);
+  check('Cross-site writes are rejected',(await post(writable(first),{Origin:'https://other.example'})).status===403);
+  check('Different-port origins are rejected',(await post(writable(first),{Origin:'http://127.0.0.1:8912'})).status===403);
+  check('Writes require the editor request header',(await post(writable(first),{'X-H3UI-Config':''})).status===403);
+  check('Unsupported methods are rejected',(await fetch(BASE+'/api/ai-settings',{method:'DELETE'})).status===405);
+  const malformed=await fetch(BASE+'/api/ai-settings',{method:'POST',headers:{'Content-Type':'application/json','X-H3UI-Config':'1'},body:'{"apiKey":"DO-NOT-ECHO",'});check('Malformed JSON errors do not echo request contents',malformed.status===400&&!(await malformed.text()).includes('DO-NOT-ECHO'));
+  const oversized=await fetch(BASE+'/api/ai-settings',{method:'POST',headers:{'Content-Type':'application/json','X-H3UI-Config':'1'},body:' '.repeat(2097153)});check('Oversized settings requests are rejected',oversized.status===413);
+  browser=await chromium.launch();const context=await browser.newContext({viewport:{width:1440,height:1050}});const errors=[];context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
+  await context.route('**/api/**',route=>{const u=new URL(route.request().url());if(['/api/ai-config','/api/ai-settings','/api/ai-prompt'].includes(u.pathname))return route.continue();return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(u.pathname==='/api/check-update'?{configured:false}:{models:[],templates:[],items:[],connected:false})});});
+  const main=await context.newPage();await main.goto(BASE);await main.waitForFunction(()=>document.querySelector('#aiModelSelect').value==='fixture-vision');
+  check('Main page has one unified SVG settings gear',await main.locator('.ai-settings-gear svg').count()===1);
+  const mainUrl=main.url();await main.locator('#promptInput').fill('Keep this video idea');
+  const editor=main;await main.locator('#aiSettingsLink').click();await editor.waitForFunction(()=>!document.querySelector('#modelId')?.disabled&&document.querySelector('#modelId')?.value==='fixture-vision');
+  check('Gear opens the selected model in a modal on the current page',await main.locator('#aiSettingsDialog').isVisible()&&context.pages().length===1&&main.url()===mainUrl&&await main.locator('#aiSettingsDialog').evaluate(d=>d.getBoundingClientRect().width>1000));
+  check('Opening settings locks background scroll and exposes dialog semantics',await main.evaluate(()=>document.body.style.overflow==='hidden')&&await main.locator('#aiSettingsLink').getAttribute('aria-expanded')==='true');
+  await editor.locator('#modelId').fill('unsaved-model');main.once('dialog',d=>d.dismiss());await main.locator('[data-ai-settings-close]').click();check('Canceling a close keeps the unsaved draft',await main.locator('#aiSettingsDialog').isVisible()&&await editor.locator('#modelId').inputValue()==='unsaved-model');
+  main.once('dialog',d=>d.accept());await main.keyboard.press('Escape');await main.waitForFunction(()=>!document.querySelector('#aiSettingsDialog').open&&document.querySelector('#modelId')===null);check('Confirmed Escape discards drafts and restores the original page',await main.locator('#promptInput').inputValue()==='Keep this video idea'&&await main.evaluate(()=>document.body.style.overflow!=='hidden')&&await main.locator('#aiSettingsLink').evaluate(b=>document.activeElement===b));
+  await main.locator('#aiSettingsLink').click();await editor.waitForFunction(()=>document.querySelector('#modelId')?.value==='fixture-vision'&&!document.querySelector('#modelId').disabled);check('Reopening reads saved configuration without stale drafts',await editor.locator('#modelApiKey').inputValue()==='');
+  check('Stored API key is represented by an empty password field',await editor.locator('#modelApiKey').inputValue()===''&&(await editor.locator('#modelApiKey').getAttribute('placeholder')).includes('留空保留'));
+  const save=async()=>{await editor.locator('#saveButton').click();await editor.waitForFunction(()=>document.querySelector('#saveState').textContent==='所有修改已保存');};
+  let releaseSave;const saveGate=new Promise(resolve=>{releaseSave=resolve;});await main.route('**/api/ai-settings',async route=>{if(route.request().method()==='POST')await saveGate;return route.continue();});
+  await editor.locator('#modelId').fill('fixture-vision-renamed');const pendingSave=save();await main.waitForFunction(()=>document.querySelector('#editorForm').inert);await main.locator('[data-ai-settings-close]').click();check('Closing is blocked while a save is in progress',await main.locator('#aiSettingsDialog').isVisible()&&read().模型[0].id==='fixture-vision');releaseSave();await pendingSave;await main.unroute('**/api/ai-settings');
+  check('Blank key preserves the original while renaming',read().模型[0].api_key===secret&&read().模型[0].id==='fixture-vision-renamed');
+  check('Unknown fields and blank templates survive saves',read().模型[0].timeout_seconds===123&&read().模型[0].custom_field==='keep'&&read().说明==='Preserve this field'&&read().提示词模板[1].system_prompt==='');
+  check('Atomic save keeps the previous configuration backup',fs.existsSync(CONFIG+'.bak')&&JSON.parse(fs.readFileSync(CONFIG+'.bak','utf8').replace(/^\uFEFF/,'' )).模型[0].id==='fixture-vision');
+  await main.waitForFunction(()=>document.querySelector('#aiModelSelect').value==='fixture-vision-renamed');check('Saved edits update the original page without a reload',await main.locator('#aiModelSelect option').count()===2);
+  await editor.locator('#modelApiKey').fill(replacement);await save();check('A new API key replaces the old one and clears the input',read().模型[0].api_key===replacement&&await editor.locator('#modelApiKey').inputValue()==='');
+  await editor.locator('#clearApiKey').check();await save();check('Explicit key clearing works',read().模型[0].api_key==='');
+  await editor.locator('#modelApiKey').fill(replacement);await save();
+  await editor.locator('#templatesTab').click();await editor.locator('#templateName').fill('镜头语言');await editor.locator('#templatePrompt').fill('Describe camera movement and lighting.');await save();
+  check('Full template text and display name can be edited',read().提示词模板[0].name==='镜头语言'&&read().提示词模板[0].system_prompt==='Describe camera movement and lighting.');
+  await main.waitForFunction(()=>document.querySelector('#aiTemplateSelect').selectedOptions[0].textContent==='镜头语言');
+  check('Switching configuration tabs keeps the workstation URL unchanged',main.url()===mainUrl&&await editor.locator('#templateId').inputValue()===await main.locator('#aiTemplateSelect').inputValue());
+  await editor.locator('#duplicateButton').click();check('Template duplication makes an independent draft',await editor.locator('#templateName').inputValue()==='镜头语言 副本');await save();
+  await editor.locator('#deleteButton').click();await main.keyboard.press('Escape');await main.waitForFunction(()=>!document.querySelector('#deleteDialog').open);check('Escape closes only the nested delete confirmation',await main.locator('#aiSettingsDialog').isVisible());await editor.locator('#deleteButton').click();await editor.locator('#confirmDeleteButton').click();check('Deletion stays a draft until save',read().提示词模板.length===3);await save();check('Confirmed template deletion persists',read().提示词模板.length===2);
+  await editor.locator('#modelsTab').click();await editor.locator('#addButton').click();await editor.locator('#modelId').fill('fixture-new');await editor.locator('#modelUrl').fill(FAKE_AI);await editor.locator('#modelApiKey').fill('fixture-new-key');
+  await editor.locator('#templatesTab').click();await editor.locator('#modelsTab').click();check('Switching sections preserves unsaved fields',await editor.locator('#modelApiKey').inputValue()==='fixture-new-key');
+  await editor.locator('#defaultButton').click();await save();check('New models and default selection persist',read().模型.length===3&&read().默认模型==='fixture-new');
+  await main.waitForFunction(()=>document.querySelector('#aiModelSelect').options.length===3);check('Refreshing config preserves a still-valid generation selection',await main.locator('#aiModelSelect').inputValue()==='fixture-vision-renamed');
+  const generation=await fetch(BASE+'/api/ai-prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({modelId:'fixture-vision-renamed',templateId:'fixture-template',question:'A mountain landscape'})});
+  check('Saved configuration is used immediately by actual AI requests',generation.status===200&&(await generation.json()).prompt==='A cinematic landscape.'&&captured.body.model==='fixture-vision-renamed'&&captured.body.messages[0].content==='Describe camera movement and lighting.'&&captured.authorization==='Bearer '+replacement);
+  check('Keys are not persisted in browser storage',!(await editor.evaluate(()=>JSON.stringify(localStorage))).includes('fixture-new-key'));
+  await main.locator('#aiSettingsDialog').screenshot({path:path.join(TEMP,'desktop.png')});await main.setViewportSize({width:390,height:844});await main.locator('#aiSettingsDialog').screenshot({path:path.join(TEMP,'mobile.png')});check('Mobile layout has no horizontal overflow',await editor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  check('Mobile modal and editor fit the viewport with a visible save button',await main.locator('#aiSettingsDialog').evaluate(d=>d.scrollWidth<=d.clientWidth&&d.getBoundingClientRect().width===innerWidth)&&await main.locator('#aiSettingsContent').evaluate(n=>n.scrollWidth<=n.clientWidth)&&await main.locator('#saveButton').isVisible());
+  await main.setViewportSize({width:1440,height:1050});await main.locator('[data-ai-settings-close]').click();await main.waitForFunction(()=>!document.querySelector('#aiSettingsDialog').open&&document.querySelector('#modelId')===null);await main.locator('#aiModelSelect').selectOption('fixture-text');await main.locator('#aiTemplateSelect').selectOption('fixture-empty');await main.locator('#aiSettingsLink').click();await main.waitForFunction(()=>document.querySelector('#modelId')?.value==='fixture-text');await main.locator('#templatesTab').click();check('Reopening retains both selected model and template',await main.locator('#templateId').inputValue()==='fixture-empty');await main.locator('#modelsTab').click();
+  await main.locator('#modelUrl').fill(FAKE_AI+'/shortcut');await main.locator('#modelUrl').press('Control+s');await main.waitForFunction(()=>document.querySelector('#saveState').textContent==='所有修改已保存');check('Ctrl S saves inside the current-page editor',read().模型.find(m=>m.id==='fixture-text').url===FAKE_AI+'/shortcut');
+  await editor.locator('#modelUrl').fill(FAKE_AI+'/draft');const external=read();external.说明='Changed elsewhere';fs.writeFileSync(CONFIG,JSON.stringify(external,null,2));await editor.locator('#saveButton').click();await editor.waitForFunction(()=>document.querySelector('#settingsError').textContent.includes('别处修改'));check('Conflict protection keeps both external changes and the browser draft',read().说明==='Changed elsewhere'&&await editor.locator('#modelUrl').inputValue()===FAKE_AI+'/draft');
+  editor.once('dialog',dialog=>dialog.accept());await editor.locator('#reloadButton').click();await editor.waitForFunction(()=>document.querySelector('#saveState').textContent==='所有修改已保存');
+  const empty=writable(await api());empty.models=[];empty.templates=[];empty.defaultModel='';empty.defaultTemplate='';check('Empty libraries can be saved intentionally',(await post(empty)).status===200);await editor.locator('#reloadButton').click();await editor.locator('#emptyAddButton').waitFor({state:'visible'});check('Empty library has an actionable add state',await editor.locator('#emptyAddButton').isVisible());
+  const emptyOptions=await(await fetch(BASE+'/api/ai-config')).json();check('Empty model and template options remain arrays',Array.isArray(emptyOptions.models)&&emptyOptions.models.length===0&&Array.isArray(emptyOptions.templates)&&emptyOptions.templates.length===0);
+  fs.unlinkSync(CONFIG);const missing=await api();check('Missing configuration opens as an empty editable library',missing.models.length===0&&missing.templates.length===0&&!!missing.revision);
+  const created=writable(missing);created.models=[{...first.models[0],originalId:'',apiKey:'fixture-create-key',clearApiKey:false}];created.defaultModel=created.models[0].id;check('First save can create a missing configuration file',(await post(created)).status===200&&read().模型[0].api_key==='fixture-create-key');
+  const singleOptions=await(await fetch(BASE+'/api/ai-config')).json();check('A single configured model remains an array',Array.isArray(singleOptions.models)&&singleOptions.models.length===1&&Array.isArray(singleOptions.templates));
+  await main.locator('[data-ai-settings-close]').click();await main.waitForFunction(()=>!document.querySelector('#aiSettingsDialog').open);await main.locator('#aiSettingsLink').click();await main.waitForFunction(()=>document.querySelector('#modelId')?.value==='fixture-vision');await main.mouse.click(5,5);await main.waitForFunction(()=>!document.querySelector('#aiSettingsDialog').open&&document.body.style.overflow!=='hidden');check('Backdrop closes a clean modal without losing the video draft',await main.locator('#promptInput').inputValue()==='Keep this video idea'&&context.pages().length===1);
+  check('Closing removes editor keyboard handlers',await main.evaluate(()=>{const e=new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true,cancelable:true});document.querySelector('#promptInput').dispatchEvent(e);return !e.defaultPrevented;}));
+  let failInterface=true;await main.route('**/ai-settings.html?*',route=>{if(failInterface){failInterface=false;return route.fulfill({status:503,body:'Unavailable'});}return route.continue();});await main.locator('#aiSettingsLink').click();await main.locator('#aiSettingsContent [role=alert]').waitFor();check('A failed interface load offers a retry without leaving the page',await main.locator('#aiSettingsContent .button').isVisible()&&main.url()===mainUrl);await main.locator('#aiSettingsContent .button').click();await main.waitForFunction(()=>document.querySelector('#modelId')?.value==='fixture-vision'&&!document.querySelector('#modelId').disabled);check('Retry rebuilds the modal after a failed load',await main.locator('#editorForm').isVisible());await main.locator('[data-ai-settings-close]').click();await main.waitForFunction(()=>!document.querySelector('#aiSettingsDialog').open);await main.unroute('**/ai-settings.html?*');
+  const standalone=await context.newPage();await standalone.goto(BASE+'/ai-settings.html?section=templates');await standalone.waitForFunction(()=>document.querySelector('#settingsWorkspace').getAttribute('aria-busy')==='false');check('Direct configuration URL remains usable',await standalone.locator('#templatesTab').getAttribute('aria-pressed')==='true');await standalone.close();
+  check('No JavaScript runtime errors',errors.length===0);check('Personal AI configuration was never modified',digest(realConfig)===realBefore);
+  fs.writeFileSync(path.join(TEMP,'report.json'),JSON.stringify({passed:checks.length,checks,errors},null,2));console.log(JSON.stringify({passed:checks.length,checks,errors},null,2));
+})().catch(e=>{console.error(e.stack);console.error(JSON.stringify({passed:checks.length,checks}));process.exitCode=1;}).finally(async()=>{
+  if(browser)await browser.close();
+  if(server&&server.exitCode===null){const pid=Number(server.pid);spawnSync('powershell',['-NoProfile','-Command',`Get-CimInstance Win32_Process -Filter "ParentProcessId = ${pid}" | Where-Object { $_.Name -eq 'nvidia-smi.exe' } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }`],{windowsHide:true,stdio:'ignore'});server.kill();}
+  if(log!==undefined)fs.closeSync(log);if(upstream.listening)await new Promise(r=>upstream.close(r));
+});

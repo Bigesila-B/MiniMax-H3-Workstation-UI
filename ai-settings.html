@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f5f7">
+  <title>AI 提示词配置 · H3 工作站</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/workstation.css?v=20261104-5">
+  <link rel="stylesheet" href="/assets/ai-settings.css?v=20261104-5">
+</head>
+<body>
+  <main class="settings-shell">
+    <header class="settings-header">
+      <a class="settings-brand" href="/" aria-label="返回 H3 工作站"><span class="brand-mark" aria-hidden="true">H3</span><span>工作站<span class="settings-slash">/</span><strong>AI 提示词配置</strong></span></a>
+      <a class="settings-back" href="/">返回工作站 <span aria-hidden="true">↗</span></a>
+    </header>
+    <section class="settings-intro">
+      <div><span class="eyebrow">AI / PREFERENCES</span><h1>把创意交给合适的 AI。</h1><p>管理模型连接与提示词模板，让每一次生成更顺手。</p></div>
+      <div class="settings-save-group"><span class="settings-save-state" id="saveState" role="status" aria-live="polite">正在读取…</span><button class="button primary" id="saveButton" type="button" disabled>保存配置</button></div>
+    </section>
+    <nav class="settings-tabs" aria-label="配置分类"><button id="modelsTab" class="settings-tab is-active" type="button" data-section="models" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/><path d="M8 7h.01M8 17h.01M16 7h1M16 17h1"/></svg>模型连接<span id="modelsCount">0</span></button><button id="templatesTab" class="settings-tab" type="button" data-section="templates" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></svg>提示词模板<span id="templatesCount">0</span></button></nav>
+    <div class="settings-alert" id="settingsError" role="alert" hidden></div>
+    <div class="settings-workspace" id="settingsWorkspace" aria-busy="true">
+      <aside class="settings-sidebar" aria-label="配置列表">
+        <div class="settings-sidebar-heading"><h2 id="listTitle">我的模型</h2><button class="settings-add" id="addButton" type="button" aria-label="新增模型" disabled><span aria-hidden="true">+</span> 新增</button></div>
+        <label class="settings-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="listSearch" type="search" placeholder="搜索模型" aria-label="搜索配置" autocomplete="off"></label>
+        <div class="settings-list" id="settingsList" aria-label="选择配置"></div>
+        <button class="settings-reload" id="reloadButton" type="button">↻ 重新读取配置</button>
+      </aside>
+      <section class="settings-editor" id="settingsEditor" aria-label="编辑配置">
+        <div class="settings-editor-empty" id="editorEmpty"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="9" width="30" height="30" rx="8"/><path d="M17 24h14M24 17v14"/></svg><h2 id="emptyTitle">正在读取配置…</h2><p id="emptyDescription">稍后即可在这里编辑模型和模板。</p><button class="button secondary" id="emptyAddButton" type="button" hidden>新增模型</button></div>
+        <form id="editorForm" hidden>
+          <div class="settings-editor-heading"><div><span class="eyebrow" id="editorEyebrow">MODEL CONNECTION</span><h2 id="editorTitle">模型连接</h2><p id="editorSubtitle">填写 OpenAI 兼容接口，连接云端或本地模型。</p></div><button class="settings-default" id="defaultButton" type="button" aria-pressed="false">设为默认</button></div>
+          <fieldset id="modelFields" class="settings-fields">
+            <div class="settings-form-grid"><label class="field settings-full"><span>模型 ID <span class="settings-required">*</span></span><input id="modelId" type="text" maxlength="200" placeholder="填写服务商提供的模型 ID" required autocomplete="off"><small>与接口支持的模型 ID 保持一致，工作站会用它发起请求。</small></label>
+              <label class="field settings-full"><span>接口地址 <span class="settings-required">*</span></span><input id="modelUrl" type="url" maxlength="2048" placeholder="https://api.example.com/v1" required autocomplete="off"><small>支持 API 根地址或完整的 /chat/completions 地址。</small></label>
+              <div class="field settings-full"><label for="modelApiKey">API Key</label><div class="settings-key-input"><input id="modelApiKey" type="password" maxlength="8192" placeholder="填写 API Key" autocomplete="new-password" spellcheck="false"><button id="toggleKeyButton" type="button" aria-label="显示新输入的 API Key" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><small id="keyHint">密钥只在填写和保存时使用。</small><label class="settings-checkbox settings-clear-key" id="clearKeyLabel" hidden><input id="clearApiKey" type="checkbox">清除已保存的 Key</label></div>
+              <label class="settings-option settings-full"><input id="modelSupportsImages" type="checkbox"><span><strong>支持图片理解</strong><small>允许这个模型读取首尾帧和参考图片。</small></span><span class="settings-toggle" aria-hidden="true"></span></label>
+            </div>
+            <details class="settings-advanced"><summary>生成参数 <span>温度、输出长度与失败重试</span></summary><div class="settings-form-grid"><label class="field"><span>温度</span><input id="modelTemperature" type="number" min="0" max="2" step="0.01" required><small>较低更稳定，较高更有变化。</small></label><label class="field"><span>最大输出 Token 数</span><input id="modelMaxTokens" type="number" min="1" max="262144" step="1" required><small>请按模型服务支持的范围填写。</small></label><label class="field"><span>失败重试次数</span><input id="modelRetryCount" type="number" min="0" max="5" step="1" required></label><label class="settings-checkbox settings-full"><input id="modelTextFallback" type="checkbox">图片请求失败时尝试只用文字</label></div></details>
+          </fieldset>
+          <fieldset id="templateFields" class="settings-fields" disabled hidden>
+            <div class="settings-form-grid"><label class="field settings-full"><span>模板名称 <span class="settings-required">*</span></span><input id="templateName" type="text" maxlength="200" placeholder="例如：电影镜头提示词" required autocomplete="off"></label><label class="field settings-full"><span>系统提示词</span><textarea id="templatePrompt" rows="16" maxlength="100000" placeholder="描述 AI 的角色、生成规则和输出格式。留空可直接使用你的输入。" spellcheck="false"></textarea><span class="settings-prompt-meta"><span>主页面的创意将作为用户消息，和这里的规则一起交给 AI。</span><span id="templateLength">0 字</span></span></label><label class="field settings-full settings-template-id"><span>模板 ID</span><input id="templateId" type="text" maxlength="200" required autocomplete="off"><small>用于识别模板，通常保留自动生成的 ID 即可。</small></label></div>
+          </fieldset>
+          <div class="settings-editor-footer"><span>修改后点击“保存配置”即可生效。</span><div><button class="settings-text-button" id="duplicateButton" type="button">复制模板</button><button class="settings-text-button is-danger" id="deleteButton" type="button">删除配置</button></div></div>
+        </form>
+      </section>
+    </div>
+    <footer class="settings-page-footer"><span class="settings-dot" aria-hidden="true"></span>配置保存在这台工作站，保存后立即生效。</footer>
+  </main>
+  <dialog class="settings-confirm" id="deleteDialog" aria-labelledby="deleteDialogTitle"><h2 id="deleteDialogTitle">删除配置</h2><p id="deleteDialogDescription"></p><div><button class="button secondary" id="cancelDeleteButton" type="button">取消</button><button class="button settings-delete-confirm" id="confirmDeleteButton" type="button">删除</button></div></dialog>
+  <script type="module" src="/assets/ai-settings.js?v=20261104-5"></script>
+</body>
+</html>

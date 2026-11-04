@@ -780,3 +780,5 @@ body.drag-over::after {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.ai-config-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;font-size:12px;font-weight:650;color:var(--muted)}.ai-config-heading+.ai-prompt-controls{margin-top:8px}.ai-prompt-controls>.field>label{cursor:pointer}.ai-settings-gear{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:7px;color:var(--muted);text-decoration:none;transition:background .15s,color .15s}.ai-settings-gear svg{width:17px;height:17px;transition:transform .2s}.ai-settings-gear:hover{color:var(--accent);background:var(--accent-soft)}.ai-settings-gear:hover svg{transform:rotate(25deg)}.ai-settings-gear:focus-visible{outline:3px solid #d8663f44;outline-offset:2px}@media(prefers-reduced-motion:reduce){.ai-settings-gear,.ai-settings-gear svg{transition:none}}
