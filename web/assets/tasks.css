@@ -1,0 +1,51 @@
+.h3-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+}
+.h3-presets select, .h3-presets button, .task-actions select {
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  background-color: var(--surface);
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.h3-presets select { width: auto; flex: 1 1 172px; min-width: 0; max-width: 100%; }
+.h3-presets button { font-weight: 650; }
+.h3-presets #applyPreset, .task-actions select { background-color: var(--accent-soft); color: var(--accent-hover); }
+.h3-presets button:hover:enabled, .task-actions :is(button, select, a):hover { border-color: var(--accent); }
+.h3-presets button:disabled, .task-actions select:disabled { cursor: default; opacity: .48; }
+.task-actions select { max-width: 100%; width: auto; font-weight: 650; }
+.task-params, #h3Dimensions {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.task-params { margin: 5px 0 0; overflow-wrap: anywhere; }
+.task-params:empty { display: none; }
+.task-notes { font-size: 12px; color: var(--warning); margin-top: 6px; line-height: 1.55; }
+.task-notes summary { cursor: pointer; width: fit-content; }
+.task-notes p { overflow-wrap: anywhere; margin: 4px 0; }
+.toast-region .toast { overflow-wrap: anywhere; max-height: 26vh; overflow: hidden; }
+#h3Dimensions {
+  display: block;
+  margin-top: 14px;
+  padding: 9px 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .h3-presets select { flex-basis: 100%; }
+  .h3-presets button { flex: 1 1 auto; }
+}

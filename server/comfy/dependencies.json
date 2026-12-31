@@ -1,0 +1,320 @@
+{
+  "schema": 1,
+  "modes": {
+    "t2v": "文生视频",
+    "i2v": "图生视频",
+    "flf2v": "首尾帧",
+    "ref2va": "全能参考",
+    "director": "长视频导演台",
+    "seamless": "无缝续接",
+    "qwen-t2i": "Qwen 文生图",
+    "qwen-edit": "Qwen 图像编辑"
+  },
+  "aliases": {
+    "TESpeedMiniMaxH3": "TEspeed",
+    "Lora Loader (LoraManager)": "LoraManager",
+    "RTXVideoSuperResolution": "RtxUpscale",
+    "easy cleanGpuUsed": "ClearVramNode",
+    "VHS_LoadVideo": "VhsLoadVideo",
+    "PathchSageAttentionKJ": "SageAttentionKJ"
+  },
+  "checks": [
+    {
+      "modes": ["t2v", "i2v", "flf2v", "ref2va", "director", "seamless", "qwen-t2i", "qwen-edit"],
+      "required": ["UNETLoader", "CLIPLoader", "VAELoader", "ResolutionSelector"],
+      "optional": ["Lora Loader (LoraManager)"]
+    },
+    {
+      "modes": ["t2v", "i2v", "flf2v", "ref2va", "director", "seamless"],
+      "required": ["CreateVideo", "SaveVideo", "BasicScheduler", "KSamplerSelect"]
+    },
+    {
+      "modes": ["t2v", "i2v", "flf2v", "ref2va", "seamless"],
+      "required": ["VAEDecode", "VAEDecodeAudio", "BasicGuider", "SamplerCustomAdvanced", "RandomNoise", "ComfyMathExpression"]
+    },
+    {
+      "modes": ["t2v", "i2v", "flf2v", "ref2va"],
+      "required": ["PrimitiveFloat"],
+      "optional": ["GetVideoComponents"]
+    },
+    {
+      "modes": ["t2v", "i2v", "flf2v", "ref2va", "director"],
+      "optional": ["TESpeedMiniMaxH3", "RTXVideoSuperResolution", "easy cleanGpuUsed"]
+    },
+    {
+      "modes": ["t2v", "i2v", "flf2v"],
+      "required": ["MiniMaxH3ImageToVideo"]
+    },
+    {
+      "modes": ["i2v", "flf2v", "qwen-edit"],
+      "required": ["LoadImage"]
+    },
+    {
+      "modes": ["ref2va", "seamless"],
+      "required": ["MiniMaxH3ReferenceToVideo"]
+    },
+    {
+      "modes": ["ref2va"],
+      "optional": ["VHS_LoadVideo", "LoadAudio", "LoadImage"]
+    },
+    {
+      "modes": ["director"],
+      "required": ["MiniMaxH3TimelinePlanner", "MiniMaxH3FiniteSegmentSampler"],
+      "optional": ["MiniMaxH3TimelineEncoder", "PathchSageAttentionKJ", "MiniMaxLowVRAMAttention", "MiniMaxChunkFeedForward", "MiniMaxH3SafeAVSaveT8Advanced", "H3DirectorShotMemory", "ConcatenateVideo", "H3ApplyEditMask", "CreateFadeMaskAdvanced", "MiniMaxH3AddGuide", "LoadVideo", "GetVideoComponents", "ImageFromBatch", "TrimAudioDuration", "AudioConcat", "EmptyAudio", "LoadAudio", "BasicGuider", "SamplerCustomAdvanced", "RandomNoise", "VAEDecode", "VAEDecodeAudio", "BatchImagesNode"]
+    },
+    {
+      "modes": ["seamless"],
+      "required": ["MiniMaxH3MediaLoader", "MiniMaxH3ReferenceSplitter", "H3ApplyEditMask", "ImageResizeKJv2", "GetImageSizeAndCount", "CreateFadeMaskAdvanced", "ImageBatchMulti", "EmptyMiniMaxH3LatentAV", "MiniMaxH3AddGuide", "ImageFromBatch", "EmptyAudio", "TrimAudioDuration", "AudioConcat"],
+      "optional": ["ModelAttentionBackend", "BlockSparseAttention"]
+    },
+    {
+      "modes": ["qwen-t2i", "qwen-edit"],
+      "required": ["TextEncodeQwenImage21", "QwenImage21Cache", "ComfySwitchNode", "EmptyLatentImage", "KSampler", "VAEDecode", "SaveImageAdvanced"]
+    },
+    {
+      "modes": ["qwen-edit"],
+      "optional": ["ImageCompare"]
+    }
+  ],
+  "packages": [
+    {
+      "id": "comfy-core",
+      "label": "ComfyUI 核心",
+      "description": "内置采样、编解码、图像和视频节点。请通过原启动器管理版本。",
+      "core": true,
+      "tested": "0.45.2",
+      "nodes": ["UNETLoader", "CLIPLoader", "VAELoader", "ResolutionSelector", "CreateVideo", "SaveVideo", "BasicScheduler", "KSamplerSelect", "VAEDecode", "VAEDecodeAudio", "BasicGuider", "SamplerCustomAdvanced", "RandomNoise", "ComfyMathExpression", "MiniMaxH3ImageToVideo", "LoadImage", "MiniMaxH3ReferenceToVideo", "LoadAudio", "ConcatenateVideo", "MiniMaxH3AddGuide", "LoadVideo", "GetVideoComponents", "ImageFromBatch", "TrimAudioDuration", "AudioConcat", "EmptyAudio", "EmptyMiniMaxH3LatentAV", "TextEncodeQwenImage21", "QwenImage21Cache", "ComfySwitchNode", "EmptyLatentImage", "KSampler", "SaveImageAdvanced", "PrimitiveFloat", "BatchImagesNode", "ModelAttentionBackend", "BlockSparseAttention", "ImageCompare"]
+    },
+    {
+      "id": "ComfyUI-MiniMaxH3-TimelineDirector",
+      "label": "时间线导演台",
+      "description": "负责长片的分镜规划、编码和手动分段采样。",
+      "repo": "Songssx/ComfyUI-MiniMaxH3-TimelineDirector",
+      "git": true,
+      "tested": "0.8.0",
+      "python": ">=3.10",
+      "nodes": ["MiniMaxH3TimelinePlanner", "MiniMaxH3FiniteSegmentSampler", "MiniMaxH3TimelineEncoder"]
+    },
+    {
+      "id": "ComfyUI-KJNodes",
+      "label": "KJNodes",
+      "description": "提供无缝续接的画面处理、遮罩和导演台的显存优化。",
+      "repo": "kijai/ComfyUI-KJNodes",
+      "registry": "comfyui-kjnodes",
+      "version": "1.5.0",
+      "tested": "1.5.3",
+      "nodes": ["ImageResizeKJv2", "GetImageSizeAndCount", "CreateFadeMaskAdvanced", "ImageBatchMulti", "PathchSageAttentionKJ", "MiniMaxLowVRAMAttention", "MiniMaxChunkFeedForward"]
+    },
+    {
+      "id": "ComfyUI-Fantastic-MiniMaxH3-PromptBuilder",
+      "label": "H3 素材加载器",
+      "description": "读取原片并拆分参考素材，供无缝续接使用。",
+      "repo": "Adudeguyman/ComfyUI-Fantastic-MiniMaxH3-PromptBuilder",
+      "registry": "fantastic-minimax-h3-prompt-builder",
+      "version": "1.8.2",
+      "tested": "1.8.3",
+      "python": ">=3.9",
+      "nodes": ["MiniMaxH3MediaLoader", "MiniMaxH3ReferenceSplitter"]
+    },
+    {
+      "id": "comfyui-h3-editor",
+      "label": "H3 编辑遮罩",
+      "description": "无缝续接需要此节点，导演台的独立切镜可继续使用。",
+      "repo": "igorls/comfyui-h3-editor",
+      "registry": "h3-editor",
+      "tested": "0.20.0",
+      "python": ">=3.10",
+      "manual": "登记的版本有风险标记，暂不自动安装。请向作者核对已审核的版本。",
+      "nodes": ["H3ApplyEditMask"]
+    },
+    {
+      "id": "comfyui-minimax-h3-audio-T8",
+      "label": "T8 音视频保存",
+      "description": "让导演台逐镜保存并直接拼接码流，降低长片内存占用。",
+      "repo": "T8mars/comfyui-minimax-h3-audio-T8",
+      "registry": "minimax-h3-audio-t8",
+      "tested": "1.117.1",
+      "nodes": ["MiniMaxH3SafeAVSaveT8Advanced"],
+      "manual": "旧版注册包尚未确认支持逐镜保存所需的接口。请核对作者版本，或使用按帧合成。"
+    },
+    {
+      "id": "h3-director-memory",
+      "label": "分镜内存保护",
+      "description": "工作站随附。多镜分段合成时回收缓存，保留续接尾帧。",
+      "bundled": true,
+      "version": "1.0.0",
+      "nodes": ["H3DirectorShotMemory"]
+    },
+    {
+      "id": "TE-Speed-MiniMaxH3",
+      "label": "TE-Speed 加速",
+      "description": "H3 采样加速。可跳过，二进制兼容性需要实际运行验证。",
+      "repo": "tl2012tl/TE-Speed-MiniMaxH3",
+      "git": true,
+      "tested": "5e5213a",
+      "nodes": ["TESpeedMiniMaxH3"]
+    },
+    {
+      "id": "ComfyUI-Lora-Manager",
+      "label": "LoRA Manager",
+      "description": "管理动态 LoRA。可使用官方加载器保持原有模型及 CLIP 行为。",
+      "repo": "willmiao/ComfyUI-Lora-Manager",
+      "registry": "comfyui-lora-manager",
+      "version": "1.2.1",
+      "tested": "1.2.7",
+      "nodes": ["Lora Loader (LoraManager)"]
+    },
+    {
+      "id": "VideoHelperSuite",
+      "label": "视频参考素材",
+      "description": "给全能参考加载视频文件。",
+      "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+      "registry": "comfyui-videohelpersuite",
+      "version": "1.7.8",
+      "tested": "1.7.9",
+      "nodes": ["VHS_LoadVideo"]
+    },
+    {
+      "id": "comfyui_nvidia_rtx_nodes",
+      "label": "RTX 视频放大",
+      "description": "调用 NVIDIA RTX 视频超分，需要兼容的显卡与驱动。",
+      "repo": "Comfy-Org/ComfyUI_Nvidia_VFX_Nodes",
+      "registry": "comfyui_nvidia_rtx_nodes",
+      "version": "0.1.3",
+      "tested": "0.1.3",
+      "nodes": ["RTXVideoSuperResolution"]
+    },
+    {
+      "id": "ComfyUI-Easy-Use",
+      "label": "放大前清理显存",
+      "description": "在 RTX 视频放大前释放显存。",
+      "repo": "yolain/ComfyUI-Easy-Use",
+      "registry": "comfyui-easy-use",
+      "version": "1.3.6",
+      "tested": "1.3.6",
+      "nodes": ["easy cleanGpuUsed"]
+    }
+  ],
+  "models": [
+    {
+      "id": "h3-fl",
+      "label": "H3 首尾帧主模型",
+      "modes": ["t2v", "i2v", "flf2v", "seamless"],
+      "optional": false,
+      "match": "(?:minimax.*h3|h3).*fl2va",
+      "path": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "size": 20970379616,
+      "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "revision": "7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e"
+    },
+    {
+      "id": "h3-ref",
+      "label": "H3 全能参考主模型",
+      "modes": ["ref2va", "director"],
+      "optional": false,
+      "match": "(?:minimax.*h3|h3).*ref2va",
+      "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+      "size": 20970379616,
+      "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "revision": "7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e"
+    },
+    {
+      "id": "h3-clip",
+      "label": "H3 文本编码器",
+      "modes": ["t2v", "i2v", "flf2v", "ref2va", "director", "seamless"],
+      "optional": false,
+      "match": "qwen3.*32b.*minimax.*h3",
+      "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "size": 27141342152,
+      "sha256": "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "revision": "7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e"
+    },
+    {
+      "id": "h3-video",
+      "label": "H3 视频 VAE",
+      "modes": ["t2v", "i2v", "flf2v", "ref2va", "director", "seamless"],
+      "optional": false,
+      "match": "minimax.*h3.*video.*vae",
+      "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "size": 2811065184,
+      "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "revision": "7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e"
+    },
+    {
+      "id": "h3-audio",
+      "label": "H3 音频 VAE",
+      "modes": ["t2v", "i2v", "flf2v", "ref2va", "director", "seamless"],
+      "optional": false,
+      "match": "minimax.*h3.*audio.*vae",
+      "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "size": 605254808,
+      "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "revision": "7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e"
+    },
+    {
+      "id": "h3-fl-turbo",
+      "label": "H3 首尾帧 Turbo LoRA",
+      "modes": ["t2v", "i2v", "flf2v", "seamless"],
+      "optional": true,
+      "match": "h3.*fl2v.*turbo",
+      "path": "loras/minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+      "size": 1956192992,
+      "sha256": "c396a9a06f58399e9df9754b18299818d84a2ddd371724ba48fe4a41221437dc",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "revision": "7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e"
+    },
+    {
+      "id": "h3-ref-turbo",
+      "label": "H3 全能参考 Turbo LoRA",
+      "modes": ["ref2va", "director"],
+      "optional": true,
+      "match": "h3.*ref2v.*turbo",
+      "path": "loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+      "size": 1956193000,
+      "sha256": "5b9ab5ade15d0775676d01a907268a69a1468dc6033b3b0d3ded5502f3ebb84c",
+      "repo": "Comfy-Org/MiniMax-H3",
+      "revision": "7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e"
+    },
+    {
+      "id": "qwen-unet",
+      "label": "Qwen Image 2.1 主模型",
+      "modes": ["qwen-t2i", "qwen-edit"],
+      "optional": false,
+      "match": "qwen.*image.*2[._-]?1",
+      "path": "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+      "size": 7256783064,
+      "sha256": "cb74113cb03faecd79611b01fd7fd642f0aa60d6f0b95086abee214d75eaa57d",
+      "repo": "Comfy-Org/Qwen-Image-2.1",
+      "revision": "aacf31a6d48e707f352ecba714cee0680da3479b"
+    },
+    {
+      "id": "qwen-clip",
+      "label": "Qwen 文本编码器",
+      "modes": ["qwen-t2i", "qwen-edit"],
+      "optional": false,
+      "match": "qwen3.*vl.*8b",
+      "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+      "size": 9350798360,
+      "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+      "repo": "Comfy-Org/Qwen-Image-2.1",
+      "revision": "aacf31a6d48e707f352ecba714cee0680da3479b"
+    },
+    {
+      "id": "qwen-vae",
+      "label": "Qwen 图像 VAE",
+      "modes": ["qwen-t2i", "qwen-edit"],
+      "optional": false,
+      "match": "qwen.*image.*vae",
+      "path": "vae/qwen_image_2.1_vae_bf16.safetensors",
+      "size": 675509688,
+      "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+      "repo": "Comfy-Org/Qwen-Image-2.1",
+      "revision": "aacf31a6d48e707f352ecba714cee0680da3479b"
+    }
+  ]
+}

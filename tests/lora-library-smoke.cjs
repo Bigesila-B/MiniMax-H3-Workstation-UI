@@ -1,15 +1,19 @@
-// Run against an isolated workstation server with WORKSTATION_LORA_DATA set to a test directory.
-// NODE_PATH must contain playwright; fixture media are supplied through LORA_FIXTURE_DIR.
+// Runs in a disposable local server with synthetic LoRA files and short color swatches.
+const {createFixture} = require('./browser-fixture.cjs');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const assert = require('assert/strict');
 const { chromium } = require('playwright');
-const BASE = process.env.LORA_TEST_BASE || 'http://127.0.0.1:8907';
+const host = createFixture();
+let BASE;
 const COMFY = 'http://127.0.0.1:8908';
-const DIR = path.resolve(process.env.LORA_FIXTURE_DIR || '.workbuddy/tmp/lora-fixtures');
-const OUT = path.resolve('.workbuddy/tmp');
-if (!DIR.startsWith(OUT + path.sep)) throw new Error('Fixture directory must stay inside .workbuddy/tmp.');
+const OUT = process.env.LORA_TEST_ARTIFACTS || path.join(host.dir, 'reports');
+const DIR = process.env.LORA_FIXTURE_DIR ? path.resolve(process.env.LORA_FIXTURE_DIR) : path.join(host.dir, 'models');
+if (process.env.LORA_FIXTURE_DIR && !DIR.startsWith(path.resolve('.workbuddy/tmp') + path.sep)) {
+  throw new Error('Custom fixture directory must stay inside .workbuddy/tmp.');
+}
+fs.mkdirSync(OUT, {recursive:true});
 fs.mkdirSync(DIR, {recursive:true});
 const {spawnSync} = require('child_process');
 function media(name,args) {
@@ -48,7 +52,8 @@ const api = (p) => `${BASE}${p}${p.includes('?')?'&':'?'}comfy=${encodeURICompon
 async function post(p,body,extra={}){return fetch(api(p),{method:'POST',headers:{'Content-Type':'application/json',...extra},body:JSON.stringify(body)});}
 let browser;
 (async()=>{
-  await new Promise(r=>upstream.listen(8908,'127.0.0.1',r));
+  await new Promise((resolve,reject)=>{upstream.once('error',reject);upstream.listen(8908,'127.0.0.1',resolve);});
+  BASE = process.env.LORA_TEST_BASE || await host.start();
   let response=await fetch(api('/api/lora-library?fresh=1'));assert.equal(response.status,200);let library=await response.json();
   check('Lists only five registered fixture models',library.items.length===5);
   check('Imports local metadata and media types',library.items.some(i=>i.mediaType==='mp4'&&i.author==='Studio Demo')&&library.items.some(i=>i.mediaType==='gif')&&library.items.some(i=>i.mediaType==='png'));
@@ -70,14 +75,36 @@ let browser;
   response=await post('/api/lora-library/edit',{id:image.id,title:'Unexpected'}, {Origin:'http://evil.example'});check('Rejects cross origin metadata changes',response.status>=400);
   response=await post('/api/lora-library/delete',{ids:[del.id]});check('Deletion requires explicit trash confirmation',response.status>=400&&fs.existsSync(path.join(DIR,del.name)));
   response=await fetch(api(`/api/lora-library/upload?id=${image.id}&ext=.png`),{method:'POST',headers:{'X-Lora-Upload':'1','Content-Type':'image/png'},body:Buffer.from('<script>alert(1)</script>')});check('Rejects disguised media content',response.status>=400);
-  browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:1050},acceptDownloads:true});const errors=[];let generated=null,failLibrary=false;
+  browser=await chromium.launch({executablePath:process.env.TEST_CHROMIUM || undefined});const page=await browser.newPage({viewport:{width:1440,height:1050},acceptDownloads:true});const errors=[];let generated=null,preflight=null,failLibrary=false;
   page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(({comfy})=>localStorage.setItem('minimax-h3-workstation-settings-v2',JSON.stringify({comfyUrl:comfy,mode:'t2v',loras:[],loraModeDefaults:false})),{comfy:COMFY});
+  await page.addInitScript(({comfy})=>localStorage.setItem('minimax-h3-workstation-settings-v2',JSON.stringify({comfyUrl:comfy,mode:'t2v',aspectRatio:'16:9',duration:5,megapixels:0.7,steps:8,loras:[],loraModeDefaults:false})),{comfy:COMFY});
   await page.route('**/api/**',async route=>{
     const u=new URL(route.request().url());
     if(u.pathname.startsWith('/api/lora-library')){if(failLibrary&&u.pathname==='/api/lora-library')return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Simulated connection failure'})});return route.continue();}
     let data={};
-    switch(u.pathname){case'/api/health':data={device:'Test fixture'};break;case'/api/ai-config':data={models:[],templates:[]};break;case'/api/capabilities':data={TEspeed:false,LoraManager:true,RtxUpscale:false};break;case'/api/self-check':data={connected:false,error:'Test fixture'};break;case'/api/object-info':data={};break;case'/api/model-list':data=u.searchParams.get('type')==='loras'?modelNames.filter(n=>fs.existsSync(path.join(DIR,n))):['test-model.safetensors'];break;case'/api/check-update':data={configured:false};break;case'/api/generate':generated=route.request().postDataJSON();data={prompt_id:'aaaaaaaa-bbbb-4444-8888-cccccccccccc'};break;case'/api/progress':data={};break;}
+    switch (u.pathname) {
+      case '/api/health': data = {device:'Test fixture'}; break;
+      case '/api/ai-config': data = {models:[], templates:[]}; break;
+      case '/api/capabilities': data = {TEspeed:false, LoraManager:true, RtxUpscale:false}; break;
+      case '/api/self-check': data = {connected:false, error:'Test fixture'}; break;
+      case '/api/model-list':
+        data = u.searchParams.get('type') === 'loras' ? modelNames.filter(n=>fs.existsSync(path.join(DIR,n)))
+          : u.searchParams.get('type') === 'vae' ? ['ae.safetensors','minimax_h3_video_vae_int8_convrot.safetensors','minimax_h3_audio_vae_fp32.safetensors']
+          : ['test-model.safetensors'];
+        break;
+      case '/api/preflight':
+        preflight = route.request().postDataJSON().config;
+        data = {
+          preflightOnly:true, workflowFingerprint:'a'.repeat(64), mode:'t2v', steps:8,
+          frames:124, baseWidth:1152, baseHeight:640, samplerName:'res_multistep',
+          seed:preflight.seed, loraCount:1, teEnabled:false, warnings:[],
+        };
+        break;
+      case '/api/generate':
+        generated = route.request().postDataJSON();
+        data = {prompt_id:'aaaaaaaa-bbbb-4444-8888-cccccccccccc'};
+        break;
+    }
     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
   });
   await page.goto(BASE);check('Library starts closed with generation controls visible',!await page.locator('#llBrowser').isVisible()&&await page.locator('.ll-active-heading').isVisible()&&await page.locator('#addLoraButton').isVisible());await page.locator('#openLoraLibrary').click();await page.locator('.ll-card').first().waitFor();check('Cards rendered in original LoRA section',await page.locator('.ll-card').count()===5&&await page.locator('#loraList').count()===1);
@@ -89,7 +116,10 @@ let browser;
   await page.locator('#llSearch').fill('');await page.locator('#llCategory').selectOption('Other');check('Category filter works',await page.locator('.ll-card').count()===2);await page.locator('#llCategory').selectOption('');check('Tag controls and badges are removed',await page.locator('#llTag,.ll-tags,.ll-tag,#llEditForm [name=tags]').count()===0);await page.locator('#llSearch').fill('soft light');check('Search ignores removed metadata tags',await page.locator('.ll-card').count()===0);await page.locator('#llSearch').fill('');
   await page.locator('.ll-card[data-id="'+image.id+'"] .ll-star').click();await page.waitForFunction(id=>document.querySelector(`[data-id="${id}"] .ll-star`).getAttribute('aria-pressed')==='true',image.id);await page.locator('#llFavorites').click();check('Favorite filter works',await page.locator('.ll-card').count()===1);await page.locator('[data-scope=all]').click();
   await page.locator('.ll-folder-item[data-folder="Cinematic"]').click();check('Folder navigation filters registered relative paths',await page.locator('.ll-card').count()===1);await page.locator('[data-scope=all]').click();
-  await page.locator('.ll-card[data-id="'+image.id+'"] .ll-add').click();check('New selection uses recommended strength',await page.locator('#loraList input[type=number]').inputValue()==='0.8');await page.locator('#llDone').click();check('Finishing selection returns to strength controls',!await page.locator('#llBrowser').isVisible()&&await page.locator('#loraList .lora-row').isVisible());await page.locator('#loraList input[type=number]').fill('0.65');await page.locator('#loraList input[type=number]').blur();await page.locator('#promptInput').fill('Test landscape');await page.locator('#generateButton').click();await page.waitForFunction(()=>document.querySelector('#generateButton').disabled===false);check('Generation request includes chosen LoRA strength',generated&&generated.config.loras.length===1&&generated.config.loras[0].strength===0.65);
+  await page.locator('.ll-card[data-id="'+image.id+'"] .ll-add').click();check('New selection uses recommended strength',await page.locator('#loraList input[type=number]').inputValue()==='0.8');await page.locator('#llDone').click();check('Finishing selection returns to strength controls',!await page.locator('#llBrowser').isVisible()&&await page.locator('#loraList .lora-row').isVisible());await page.locator('#loraList input[type=number]').fill('0.65');await page.locator('#loraList input[type=number]').blur();await page.locator('#promptInput').fill('Test landscape');await page.locator('#generateButton').click();await page.waitForFunction(()=>document.querySelector('#generateButton').disabled===false);
+  check('Preflight includes the chosen LoRA strength', preflight?.loras.length===1 && preflight.loras[0].strength===0.65);
+  check('Submission matches the preflight graph', generated?.expectedWorkflowFingerprint==='a'.repeat(64));
+  check('Generation request includes chosen LoRA strength',generated&&generated.config.loras.length===1&&generated.config.loras[0].strength===0.65);
   await page.locator('#loraList input[type=checkbox]').uncheck();check('All disabled LoRAs show empty-enabled hint',await page.locator('#loraEmpty').isVisible());await page.locator('#openLoraLibrary').click();check('Disabled configurations are distinct on cards',await page.locator('.ll-card[data-id="'+image.id+'"]').getAttribute('data-state')==='paused');await page.locator('.ll-card[data-id="'+image.id+'"] .ll-add').click();check('Re-enabling a model keeps its strength and avoids duplicates',await page.locator('#loraList input[type=number]').inputValue()==='0.65'&&await page.locator('#loraList .lora-row').count()===1&&await page.locator('.ll-card[data-id="'+image.id+'"]').getAttribute('data-state')==='active');await page.locator('[data-scope=recent]').click();check('Recent models reflect actual generation submissions',await page.locator('.ll-card').count()===1);await page.locator('[data-scope=all]').click();
   async function editCard(id){const card=page.locator('.ll-card[data-id="'+id+'"]');await card.locator('.ll-menu summary').click();await card.getByRole('button',{name:'编辑资料',exact:true}).click();}
   await editCard(image.id);check('Static images only show the main preview uploader',!await page.locator('#llPosterOptions').isVisible()&&await page.locator('#llEditForm [name=poster]').isDisabled());
@@ -112,4 +142,7 @@ let browser;
   await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#llBrowser').open&&document.body.style.overflow!=='hidden');check('Escape closes the browser and restores page scrolling',!await page.locator('#llBrowser').isVisible()&&await page.evaluate(()=>document.body.style.overflow!=='hidden'));check('Browser close keeps generation selections and strength',await page.locator('#loraList .lora-row').count()===1&&await page.locator('#loraList input[type=number]').inputValue()==='0.65');
   check('No JavaScript runtime errors throughout UI operations',errors.length===0);
   fs.writeFileSync(path.join(OUT,'lora-library-test.json'),JSON.stringify({passed:checks.length,checks,errors},null,2));console.log(JSON.stringify({passed:checks.length,checks,errors},null,2));
-})().catch(error=>{console.error(error.stack);console.error(JSON.stringify({passed:checks.length,checks}));process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();await new Promise(r=>upstream.close(r));});
+})().catch(error=>{console.error(error.stack);console.error(JSON.stringify({passed:checks.length,checks}));process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();
+  await host.close();
+  if(upstream.listening)await new Promise(r=>upstream.close(r));
+});

@@ -1,0 +1,919 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f9">
+  <meta name="description" content="连接本地 ComfyUI 的 MiniMax H3 视频与 Qwen Image 2.1 图像工作站">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/assets/workstation.css?v=20261229-8">
+  <title>MiniMax H3 视频工作站</title>
+  <link rel="stylesheet" href="/assets/lora-library.css?v=20261104-5">
+  <link rel="stylesheet" href="/assets/ai-settings.css?v=20261231-3">
+  <link rel="stylesheet" href="/assets/qwen.css?v=20261229-1">
+  <link rel="stylesheet" href="/assets/tasks.css?v=20261229-6">
+  <link rel="stylesheet" href="/assets/hybrid-director.css?v=20261229-3">
+  <link rel="stylesheet" href="/assets/assistant.css?v=20261231-8">
+  <link rel="stylesheet" href="/assets/dependencies.css?v=20261231-1">
+</head>
+<body data-studio="h3">
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">H3</div>
+        <div>
+          <h1>MiniMax H3 视频工作站</h1>
+          <p>本地工作流 · TE-Speed · LoRA · AI 提示词</p>
+        </div>
+      </div>
+      <nav class="studio-switch" aria-label="工作站切换">
+        <button type="button" data-workspace="h3" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="13" height="14" rx="3"/><path d="m15.5 10 6-3.5v11l-6-3.5z"/></svg>H3 视频
+        </button>
+        <button type="button" data-workspace="qwen" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.7"/><path d="m4 18 4-4 3 3 5-6 5 5"/></svg>Qwen 2.1 生图
+        </button>
+      </nav>
+      <div class="topbar-actions">
+        <button class="button secondary small-button dep-entry" type="button" id="dependenciesButton" aria-haspopup="dialog" aria-controls="dependencyDialog" aria-expanded="false" title="环境依赖管理中心">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+          依赖管理<span id="depBadge" hidden></span>
+        </button>
+        <button class="button secondary small-button ai-settings-entry" type="button" id="aiSettingsButton" data-ai-settings-section="models" aria-haspopup="dialog" aria-controls="aiSettingsDialog" aria-expanded="false" title="管理 LLM 接口、API 密钥和提示词模板">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.1 3.6A1.8 1.8 0 0 1 10.9 2h2.2a1.8 1.8 0 0 1 1.8 1.6l.2 1.1 1.8 1.1 1.1-.4a1.8 1.8 0 0 1 2.2.8l1.1 2a1.8 1.8 0 0 1-.4 2.3l-.9.7v1.6l.9.7a1.8 1.8 0 0 1 .4 2.3l-1.1 2a1.8 1.8 0 0 1-2.2.8l-1.1-.4-1.8 1.1-.2 1.1a1.8 1.8 0 0 1-1.8 1.6h-2.2a1.8 1.8 0 0 1-1.8-1.6l-.2-1.1-1.8-1.1-1.1.4a1.8 1.8 0 0 1-2.2-.8l-1.1-2a1.8 1.8 0 0 1 .4-2.3l.9-.7v-1.6l-.9-.7a1.8 1.8 0 0 1-.4-2.3l1.1-2A1.8 1.8 0 0 1 6 5.4l1.1.4 1.8-1.1z"/><circle cx="12" cy="12" r="3.2"/></svg>
+          AI 设置
+        </button>
+        <button class="button ghost small-button" id="checkUpdateButton" type="button" title="检查 GitHub 仓库上有没有新版本">检查更新</button>
+        <div class="connection-pill" id="connectionPill" data-state="idle">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="connectionText">尚未测试连接</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="update-banner hidden" id="updateBanner" data-state="idle" role="alert">
+      <span class="update-icon" aria-hidden="true">⟳</span>
+      <div class="update-text">
+        <strong id="updateTitle">发现新版本</strong>
+        <small id="updateDetail"></small>
+      </div>
+      <div class="update-actions">
+        <button class="button primary small-button" id="applyUpdateButton" type="button">一键更新</button>
+        <a class="button ghost small-button" id="updateCommitLink" href="https://github.com/Bigesila-B/MiniMax-H3-Workstation-UI/commits/main" target="_blank" rel="noopener">查看变更</a>
+        <button class="button ghost small-button" id="dismissUpdateButton" type="button">稍后</button>
+      </div>
+    </section>
+
+    <main class="workspace">
+      <section class="editor-column" aria-label="创作与生成参数">
+        <section class="panel connection-panel">
+          <div class="section-heading compact-heading">
+            <div>
+              <span class="eyebrow">连接设置</span>
+              <h2>ComfyUI 服务</h2>
+            </div>
+            <button class="button secondary" id="testConnectionButton" type="button">测试连接</button>
+          </div>
+          <div class="inline-form connection-form">
+            <label class="field grow-field">
+              <span>ComfyUI 地址</span>
+              <input id="comfyUrl" type="url" value="http://127.0.0.1:8188" inputmode="url" autocomplete="url" placeholder="http://127.0.0.1:8188">
+            </label>
+            <button class="button ghost scan-button" id="scanModelsButton" type="button">扫描本地模型</button>
+          </div>
+          <p class="config-hint hidden" id="connectionHint"></p>
+          <p class="field-help">手机访问时仍可填写 127.0.0.1，工作站服务会从电脑端代理请求，无需浏览器直接连接 ComfyUI。</p>
+        </section>
+
+        <section class="panel h3-only mode-panel">
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">生成方式</span>
+              <h2>选择视频模式</h2>
+            </div>
+          </div>
+          <div class="segmented-control" id="modeControl" role="tablist" aria-label="视频模式">
+            <button type="button" class="segment active" data-mode="t2v" role="tab" aria-selected="true">文生视频</button>
+            <button type="button" class="segment" data-mode="i2v" role="tab" aria-selected="false">图生视频</button>
+            <button type="button" class="segment" data-mode="flf2v" role="tab" aria-selected="false">首尾帧</button>
+            <button type="button" class="segment" data-mode="ref2va" role="tab" aria-selected="false">全能参考</button>
+            <button type="button" class="segment" data-mode="director" role="tab" aria-selected="false">长视频导演台</button>
+            <button type="button" class="segment" data-mode="seamless" role="tab" aria-controls="seamPanel" aria-selected="false">无缝续接</button>
+          </div>
+
+          <div class="h3-presets">
+            <select id="h3Preset" aria-label="H3 参数预设"></select>
+            <button id="applyPreset" type="button">应用</button>
+            <button id="savePreset" type="button" title="保存生成参数，不含提示词和素材">存为预设</button>
+            <button id="deletePreset" type="button">删除</button>
+          </div>
+          <section id="seamPanel" class="hidden" aria-label="Seed Hunter 无缝续接">
+            <div class="seam-heading">
+              <div><span class="eyebrow">Seed Hunter · v3.7</span><h3>从原片结尾接着拍</h3></div>
+              <button id="seamCheck" type="button" class="button ghost small-button" title="上传原片并校验工作流，不排队生成">仅预检</button>
+            </div>
+            <div class="seam-editor">
+              <div class="seam-media" id="seamDrop">
+                <input id="seamFile" type="file" accept=".mp4,.webm,.mov,.mkv,.m4v,.avi,.mpg,.mpeg" hidden>
+                <button type="button" id="seamPick" class="seam-pick">
+                  <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="6" width="26" height="20" rx="5"/><path d="m13 12 7 4-7 4z"/>
+                  </svg>
+                  <strong>选择或拖入原片</strong>
+                  <small>推荐 MP4 · 最多 200 MB</small>
+                </button>
+                <div id="seamSelected" class="hidden">
+                  <video id="seamVideo" playsinline controls preload="metadata" aria-label="续接原片预览"></video>
+                  <div class="seam-file-line">
+                    <strong id="seamFileName"></strong>
+                    <button type="button" id="seamReplace">更换</button>
+                    <button type="button" id="seamRemove">移除</button>
+                  </div>
+                  <small id="seamFileInfo" role="status"></small>
+                </div>
+              </div>
+              <div class="seam-options">
+                <label class="field seam-wide"><span>导出内容</span>
+                  <select id="seamOutput">
+                    <option value="full">原片 + 续接（完整视频）</option>
+                    <option value="overlap">重叠段 + 新画面</option>
+                    <option value="new">仅新增画面</option>
+                  </select>
+                </label>
+                <label class="field"><span>重叠帧</span>
+                  <select id="seamOverlap">
+                    <option value="22">22 帧 · 0.92 秒</option>
+                    <option value="39" selected>39 帧 · 1.63 秒</option>
+                    <option value="56">56 帧 · 2.33 秒</option>
+                  </select>
+                </label>
+                <label class="field"><span>衔接方式</span>
+                  <select id="seamMask"><option value="ease_in">渐进过渡</option><option value="none">锁定重叠帧</option></select>
+                </label>
+                <label class="field"><span>声音</span>
+                  <select id="seamAudio"><option value="follow">延续原声</option><option value="mute">静音导出</option></select>
+                </label>
+                <label class="field"><span>调度器</span>
+                  <select id="seamScheduler"><option value="beta57">beta57</option><option value="simple">simple</option></select>
+                </label>
+              </div>
+            </div>
+            <div id="seamTrim" class="hidden">
+              <label class="field"><span>原片起点（秒）</span><input type="number" id="seamStart" min="0" step="0.01" value="0" inputmode="decimal"></label>
+              <label class="field"><span>续接位置（秒）</span><input type="number" id="seamEnd" min="0" step="0.01" placeholder="片尾" inputmode="decimal"></label>
+              <button type="button" id="seamUseTime" class="button ghost small-button">从播放处接</button>
+              <button type="button" id="seamReset" class="button ghost small-button">整段</button>
+            </div>
+            <div class="seam-estimate">
+              <div class="seam-track" aria-hidden="true"><i id="seamPrefixBar"></i><i id="seamOverlapBar"></i><i id="seamNewBar"></i></div>
+              <output id="seamSummary" aria-live="polite"></output>
+              <p id="seamHint"></p>
+            </div>
+            <output id="seamResult" class="hidden" role="status"></output>
+          </section>
+          <div class="upload-grid hidden" id="imageUploadArea">
+            <label class="upload-card" id="firstFrameCard">
+              <input id="firstFrameInput" type="file" accept="image/png,image/jpeg,image/webp">
+              <span class="upload-icon" aria-hidden="true">+</span>
+              <strong>上传首帧</strong>
+              <small>PNG / JPG / WebP</small>
+              <img id="firstFramePreview" alt="首帧预览">
+              <button class="remove-image" id="removeFirstFrame" type="button" aria-label="移除首帧">移除</button>
+            </label>
+            <label class="upload-card hidden" id="lastFrameCard">
+              <input id="lastFrameInput" type="file" accept="image/png,image/jpeg,image/webp">
+              <span class="upload-icon" aria-hidden="true">+</span>
+              <strong>上传尾帧</strong>
+              <small>用于首尾帧过渡</small>
+              <img id="lastFramePreview" alt="尾帧预览">
+              <button class="remove-image" id="removeLastFrame" type="button" aria-label="移除尾帧">移除</button>
+            </label>
+          </div>
+
+          <div class="reference-upload-area hidden" id="referenceUploadArea">
+            <div class="reference-heading">
+              <div>
+                <strong>参考素材（可选组合）</strong>
+                <small id="referenceHeadingHint">图片最多 9 张；视频最多 3 段；音频最多 3 段；全部参考素材合计最多 12 个。</small>
+              </div>
+              <span class="reference-limit" id="referenceLimitBadge">图片/视频至少一种 · 支持 9 图片 / 3 视频 / 3 音频 / 总数 12</span>
+            </div>
+            <div class="reference-input-grid">
+              <label class="reference-picker"><input id="referenceImagesInput" type="file" accept="image/png,image/jpeg,image/webp" multiple><strong>添加图片</strong><small>单张 ≤ 30MB</small></label>
+              <label class="reference-picker" id="referenceVideosPicker"><input id="referenceVideosInput" type="file" accept="video/mp4,video/webm,video/quicktime" multiple><strong>添加视频</strong><small>单段 ≤ 50MB</small></label>
+              <label class="reference-picker" id="referenceAudiosPicker"><input id="referenceAudiosInput" type="file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4" multiple><strong>添加音频</strong><small>单段 ≤ 15MB</small></label>
+            </div>
+            <div class="reference-file-list" id="referenceImagesList"></div>
+            <div class="reference-file-list" id="referenceVideosList"></div>
+            <div class="reference-file-list" id="referenceAudiosList"></div>
+            <p class="field-help" id="referenceHelp">每个素材都可以预览或移除。浏览器无法读取的视频会交给 ComfyUI 解析。音频需要配合图片或视频提交。</p>
+          </div>
+        </section>
+
+        <section class="panel h3-only prompt-panel">
+          <div class="section-heading prompt-heading">
+            <div>
+              <span class="eyebrow">内容描述</span>
+              <h2>视频提示词</h2>
+            </div>
+            <button class="button primary ai-generate-button" id="generateAiPromptButton" type="button">AI 生成提示词</button>
+          </div>
+          <label class="field">
+            <span id="promptFieldLabel">提示词或简短创意</span>
+            <textarea id="promptInput" rows="7" maxlength="12000" placeholder="可以输入简单想法，再点击 AI 生成提示词；也可以直接填写最终视频提示词。"></textarea>
+            <span class="textarea-meta"><span>AI 生成结果会直接覆盖并填入这个提示词框；模型拒答或想改输入时，点右下角「撤回」可恢复生成前的内容。</span><span class="textarea-meta-right"><button class="prompt-undo-button hidden" id="promptUndoButton" type="button" title="撤回到 AI 生成前的提示词">↩ 撤回</button><span id="promptCount">0 / 12000</span></span></span>
+          </label>
+          <div class="ai-config-heading">
+            <span>AI 提示词选配</span>
+            <div class="ai-config-shortcuts">
+              <button type="button" class="ai-template-link" id="aiTemplateSettingsLink" data-ai-settings-section="templates" aria-haspopup="dialog" aria-controls="aiSettingsDialog" aria-expanded="false">管理模板</button>
+              <button type="button" class="ai-settings-gear" id="aiSettingsLink" data-ai-settings-section="models" aria-haspopup="dialog" aria-controls="aiSettingsDialog" aria-expanded="false" title="配置模型和提示词模板" aria-label="配置 AI 模型和提示词模板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.7 3.5h4.6l.6 2.4 2 .9 2.2-.7 2.3 4-1.7 1.8v2.2l1.7 1.8-2.3 4-2.2-.7-2 .9-.6 2.4H9.7l-.6-2.4-2-.9-2.2.7-2.3-4 1.7-1.8v-2.2L2.6 10l2.3-4 2.2.7 2-.9.6-2.3Z" transform="translate(0 -1) scale(1 .95)"/><circle cx="12" cy="11.5" r="3"/></svg></button>
+            </div>
+          </div>
+          <div class="ai-prompt-controls">
+            <div class="field">
+              <label for="aiModelSelect">AI 模型 ID</label>
+              <select id="aiModelSelect"><option value="">正在读取配置…</option></select>
+            </div>
+            <div class="field">
+              <label for="aiTemplateSelect">提示词模板</label>
+              <select id="aiTemplateSelect"><option value="">正在读取配置…</option></select>
+            </div>
+            <label class="switch-control image-reading-switch">
+              <input id="aiReadImages" type="checkbox" checked>
+              <span class="switch-track" aria-hidden="true"></span>
+              <span><strong>读取上传图片</strong><small>开启后，AI 会同时分析已上传的首帧与尾帧；全能参考模式下还会读取参考图片。</small></span>
+            </label>
+          </div>
+          <p class="config-hint hidden" id="promptDirectorHint"></p>
+          <p class="config-hint" id="aiPromptHint">在顶部「AI 设置」中添加模型、填写 API 密钥或编辑提示词模板。</p>
+        </section>
+
+        <section class="panel h3-only timing-panel" id="timingPanel">
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">时长与画面</span>
+              <h2>基础生成参数</h2>
+            </div>
+          </div>
+          <div class="settings-grid three-columns">
+            <label class="field duration-field" id="durationField">
+              <span><span id="durationLabel">视频时长</span> <strong id="durationValue">5 秒</strong></span>
+              <input id="durationRange" type="range" min="1" max="15" step="1" value="5">
+              <input id="durationNumber" type="number" min="1" max="15" step="1" value="5" inputmode="numeric" aria-label="视频时长秒数">
+              <small id="durationHint">支持 1-15 秒，会换算为 H3 合法的 5+17n 帧数。注意模型训练区间约为 5-15 秒（124-362 帧），低于 5 秒画面质量会明显下降。</small>
+            </label>
+            <label class="field">
+              <span>画面比例</span>
+              <select id="aspectRatio">
+                <option value="1:1 (Square)">1:1 方形</option>
+                <option value="2:3 (Portrait Photo)">2:3 竖屏</option>
+                <option value="3:2 (Photo)">3:2 横屏</option>
+                <option value="3:4 (Portrait Standard)" selected>3:4 竖屏</option>
+                <option value="4:3 (Standard)">4:3 横屏</option>
+                <option value="9:16 (Portrait Widescreen)">9:16 竖屏</option>
+                <option value="16:9 (Widescreen)">16:9 横屏</option>
+                <option value="21:9 (Ultrawide)">21:9 超宽屏</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>自定义分辨率（百万像素 MP）</span>
+              <input id="megapixels" type="number" min="0.1" max="4" step="0.05" value="0.7" inputmode="decimal">
+              <small>支持 0.1 到 4 MP，实际宽高按当前工作流对齐。</small>
+            </label>
+          </div>
+          <output id="h3Dimensions" for="megapixels aspectRatio durationNumber steps" aria-live="polite"></output>
+        </section>
+
+        <details class="panel h3-only collapsible-panel hidden" id="directorPanel">
+          <summary>
+            <span><span class="eyebrow">导演台</span><strong>时间轴与分镜</strong></span>
+            <span class="summary-note" id="directorSummary">单段 · 5 秒</span>
+          </summary>
+          <div class="details-content advanced-params">
+            <div class="segmented-control director-switch" role="group" aria-label="长视频编排方式">
+              <button type="button" class="segment active" id="hybridMode" aria-pressed="true">按总时长</button>
+              <button type="button" class="segment" id="classicMode" aria-pressed="false">手动分段</button>
+            </div>
+            <div id="hybridPanel" class="param-group">
+              <div class="hybrid-fields">
+                <label class="field"><span>总时长（秒）</span>
+                  <input id="hybridTotal" type="number" value="45" min="1" max="120" step="1" inputmode="numeric">
+                </label>
+                <label class="field"><span>镜头数</span><select id="hybridCount"></select></label>
+                <label class="field"><span>衔接策略</span>
+                  <select id="hybridStrategy">
+                    <option value="auto">AI 自动判断</option>
+                    <option value="continue">无缝续接</option>
+                    <option value="cut">独立切镜</option>
+                  </select>
+                </label>
+                <label class="field"><span>续接重叠</span>
+                  <select id="hybridOverlap">
+                    <option value="22">22 帧</option>
+                    <option value="39" selected>39 帧</option>
+                    <option value="56">56 帧</option>
+                  </select>
+                </label>
+              </div>
+              <div class="hybrid-strip" id="hybridStrip" aria-label="分镜时间轴"></div>
+              <div id="hybridLegend" class="field-help"></div>
+              <label class="field"><span>角色与场景设定（可选）</span>
+                <textarea id="hybridContext" rows="2" maxlength="4000" placeholder="每镜共用的人物外形、服装、关键道具和画面风格"></textarea>
+              </label>
+              <label class="switch-control hybrid-sound">
+                <input id="hybridNoMusic" type="checkbox" checked>
+                <span class="switch-track" aria-hidden="true"></span>
+                <span><strong>无背景音乐</strong><small>每镜提示词都要求仅保留现场声和动作音效。</small></span>
+              </label>
+              <div class="param-group-head"><span class="param-group-title">分镜脚本</span></div>
+              <div class="hybrid-actions">
+                <button type="button" class="button secondary small-button" id="hybridPlan">AI 编排分镜</button>
+                <button type="button" class="button secondary small-button" id="hybridCheck">预检整片</button>
+                <button type="button" class="button ghost small-button" id="hybridExport">保存分镜</button>
+                <button type="button" class="button ghost small-button" id="hybridImport">导入分镜</button>
+                <input type="file" id="hybridFile" accept=".json,application/json" hidden>
+              </div>
+              <p id="hybridHelp" class="field-help"></p>
+              <div id="hybridMissing" class="hybrid-missing hidden" role="status">
+                <span id="hybridMissingText"></span>
+                <button type="button" class="button secondary small-button" id="hybridForgetMissing">移除缺失引用</button>
+              </div>
+              <output id="hybridStatus" role="status" aria-live="polite"></output>
+              <div id="hybridShots" class="segment-list"></div>
+              <label class="field"><span>合成方式</span>
+                <select id="hybridAssembly">
+                  <option value="auto">自动 · 优先分段合成</option>
+                  <option value="frames">按帧合成 · 不使用 T8</option>
+                </select>
+                <small>分段合成可减少内存占用，需要 T8 和 FFmpeg。节点缺失时自动按帧合成。</small>
+              </label>
+              <p class="field-help">无缝续接使用 Seed Hunter 承接上一镜的画面和声音，独立切镜从所选素材重新构图。重叠不占成片时长。按总时长使用单次采样，支持参考图和音频。参考视频与二采超分可在「手动分段」中使用。</p>
+            </div>
+            <div id="classicPanel" class="param-group hidden">
+            <p class="field-help">参考素材沿用上方「参考素材」区；画面比例与分辨率沿用「基础生成参数」（这份工作流原设定为 1.5 MP，可按需调整）。</p>
+            <div class="param-group">
+              <div class="param-group-head"><span class="param-group-title">分段编排</span></div>
+              <p class="field-help">每段可单独设置提示词、时长，以及<strong>该段引用哪几项参考素材</strong>，由导演台逐段生成后首尾相接拼成长视频；每段仍受 1–15 秒（5+17n 帧）限制。若每段提示词都留空，则统一使用上方的「全局提示词」。</p>
+              <div class="segment-list" id="segmentList"></div>
+              <div class="segment-actions">
+                <button class="button secondary small-button" id="addSegmentButton" type="button">+ 添加分段</button>
+                <small id="segmentTotalHint">当前 1 段 · 共约 5.2 秒</small>
+              </div>
+            </div>
+            <div class="param-group">
+              <div class="param-group-head"><span class="param-group-title">二采超分</span></div>
+              <div class="param-grid cols-2">
+                <label class="switch-control director-secondpass-switch">
+                  <input id="directorSecondPass" type="checkbox" checked>
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span>
+                    <strong>二次采样超分（secondPass）</strong>
+                    <small>主采样结束后再用 latent 超分模型跑一遍高步数精修，画面更锐利、耗时更长。关掉则按单次采样出片。</small>
+                  </span>
+                </label>
+                <label class="field">
+                  <span>超分模型</span>
+                  <input id="directorSecondPassModel" type="text" value="minimax_h3_latent_upscaler_3d_bf16.safetensors" autocomplete="off" placeholder="minimax_h3_latent_upscaler_3d_bf16.safetensors">
+                  <small>填 ComfyUI 里的模型文件名；不确定就保持默认。</small>
+                </label>
+                <label class="field">
+                  <span>二采高步数</span>
+                  <input id="directorSecondPassSteps" type="number" min="1" max="10" step="1" value="2" inputmode="numeric">
+                  <small>secondPassHighSteps，1–10，默认 2。</small>
+                </label>
+              </div>
+            </div>
+            </div>
+          </div>
+        </details>
+
+        <section class="panel qwen-only q-compose" aria-labelledby="qPromptTitle">
+          <div class="section-heading compact-heading">
+            <div>
+              <span class="eyebrow">图像创作</span>
+              <h2 id="qPromptTitle">画面描述</h2>
+            </div>
+            <div class="segmented-control q-mode" role="group" aria-label="图片模式">
+              <button type="button" class="segment active" data-image-mode="qwen-t2i" aria-pressed="true">文生图</button>
+              <button type="button" class="segment" data-image-mode="qwen-edit" aria-pressed="false">图片编辑</button>
+            </div>
+          </div>
+          <div id="qReferences" class="q-refs hidden">
+            <input type="file" id="qFiles" accept="image/png,image/jpeg,image/webp" multiple hidden>
+            <button type="button" id="qPick" class="q-pick">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="16" height="16" rx="3"/><circle cx="8" cy="11" r="1.5"/><path d="m3 19 5-4 3 2 4-4 3 3M19 2v6m-3-3h6"/></svg>
+              <span><strong>添加参考图</strong><small>点击选择、拖入或粘贴 PNG、JPG、WebP</small></span>
+              <span id="qFileCount">0 / 16</span>
+            </button>
+            <ol id="qThumbs" class="q-thumbs" aria-label="参考图顺序"></ol>
+          </div>
+          <label class="field" for="qPrompt">
+            <textarea id="qPrompt" maxlength="12000" rows="5" aria-labelledby="qPromptTitle" placeholder="描述画面中的主体、环境、光线与风格…"></textarea>
+          </label>
+          <div class="q-prompt-actions">
+            <button class="q-disclosure" type="button" id="qNegativeToggle" aria-expanded="false" aria-controls="qNegative">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5"/></svg>负面提示词
+            </button>
+            <span id="qCount">0 / 12000</span>
+          </div>
+          <label class="field hidden" id="qNegative">
+            <textarea id="qNegativePrompt" aria-label="负面提示词" maxlength="12000" rows="2" placeholder="输入希望避免的内容（可选）"></textarea>
+          </label>
+        </section>
+
+        <section class="panel qwen-only q-output" aria-labelledby="qOutputTitle">
+          <div class="section-heading compact-heading">
+            <div>
+              <span class="eyebrow">输出设置</span>
+              <h2 id="qOutputTitle">画幅与采样</h2>
+            </div>
+            <output id="qDimensions" aria-label="工作流目标尺寸"></output>
+          </div>
+          <div id="qEditSizes" class="settings-grid two-columns hidden">
+            <label class="field"><span>输出尺寸</span>
+              <select id="qSizeMode">
+                <option value="reference">跟随处理后的首图</option>
+                <option value="custom">自定义画幅</option>
+              </select>
+            </label>
+            <label class="field"><span>参考图分辨率</span>
+              <input type="number" id="qResolution" min="0" max="4096" step="32" value="1024" required inputmode="numeric">
+            </label>
+            <p class="field-help">按参考分辨率的平方等比缩放各图，填 0 保留原图尺寸。宽高均对齐到 32 像素。</p>
+          </div>
+          <div id="qRatios" class="q-ratios" role="group" aria-label="图片宽高比"></div>
+          <div class="settings-grid q-numbers">
+            <label class="field" id="qPixelsField"><span>百万像素（MP）</span>
+              <input type="number" id="qPixels" min="0.1" max="16" step="0.01" value="2.0" required inputmode="decimal">
+            </label>
+            <label class="field"><span>采样步数</span>
+              <input type="number" id="qSteps" min="1" max="10000" step="1" value="12" required inputmode="numeric">
+            </label>
+            <label class="field"><span>提示词引导（CFG）</span>
+              <input type="number" id="qCfg" min="0" max="100" step="0.01" value="1" required inputmode="decimal">
+            </label>
+            <label class="field"><span>随机种子</span>
+              <input type="number" id="qSeed" min="0" max="9007199254740991" step="1" placeholder="留空随机" inputmode="numeric">
+            </label>
+          </div>
+          <details class="q-sampling">
+            <summary>采样器与缓存<span id="qSamplingNote">euler · simple</span></summary>
+            <div class="settings-grid two-columns">
+              <label class="field"><span>采样器</span><select id="qSampler"><option>euler</option></select></label>
+              <label class="field"><span>调度器</span><select id="qScheduler"><option>simple</option></select></label>
+              <label class="field"><span>Qwen 缓存设备</span>
+                <select id="qCacheDevice">
+                  <option value="auto">自动</option><option value="gpu">GPU</option><option value="cpu">CPU</option><option value="off">关闭</option>
+                </select>
+              </label>
+              <label class="field"><span>缓存精度</span>
+                <select id="qCacheDtype"><option value="default">默认</option><option>int8</option><option>int4</option></select>
+              </label>
+            </div>
+          </details>
+        </section>
+
+        <details class="panel collapsible-panel" open>
+          <summary>
+            <span><span class="eyebrow">模型管理</span><strong class="h3-only">MiniMax H3、VAE、CLIP 与 LoRA</strong><strong class="qwen-only">Qwen Image 2.1 模型与 LoRA</strong></span>
+            <span class="summary-note" id="modelScanStatus">尚未扫描</span>
+          </summary>
+          <div class="details-content">
+            <div class="settings-grid two-columns qwen-only q-models">
+              <label class="field"><span>Qwen Image 2.1 主模型（UNET）</span><select id="qUnet"></select></label>
+              <label class="field"><span>CLIP / 文本编码器</span><select id="qClip"></select></label>
+              <label class="field"><span>图像 VAE</span><select id="qVae"></select></label>
+              <label class="field"><span>LoRA 加载器</span>
+                <select id="qLoraLoader">
+                  <option value="auto">自动（优先 LoRA Manager）</option>
+                  <option value="official">ComfyUI 官方加载器</option>
+                </select>
+              </label>
+            </div>
+            <div class="settings-grid two-columns h3-only">
+              <label class="field">
+                <span>MiniMax H3 主模型（UNET）</span>
+                <select id="unetModel"></select>
+              </label>
+              <label class="field">
+                <span>CLIP / 文本编码器</span>
+                <select id="clipModel"></select>
+              </label>
+              <label class="field">
+                <span>视频 VAE</span>
+                <select id="videoVae"></select>
+              </label>
+              <label class="field">
+                <span>音频 VAE</span>
+                <select id="audioVae"></select>
+              </label>
+            </div>
+
+            <div class="ll-library-launcher" id="loraLibraryPanel">
+              <button id="openLoraLibrary" type="button" aria-haspopup="dialog" aria-controls="llBrowser" aria-expanded="false"><span class="ll-launcher-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span><span class="ll-launcher-copy"><strong>LoRA 模型库</strong><span id="loraLibraryCount">扫描后可浏览本地模型</span></span><span class="ll-launcher-action">选择模型<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span></button>
+              <div id="loraLibrary"></div>
+            </div>
+            <div class="ll-active-heading"><div><h4>本次生成已选 LoRA</h4><p class="h3-only">支持多项叠加，启停与强度只影响生成配置。无缝续接单独保存 LoRA 列表。</p><p class="qwen-only">按列表顺序叠加。CLIP 强度留空时跟随模型强度。Qwen 的选择与 H3 分开保存。</p></div><button class="button secondary small-button" id="addLoraButton" type="button">添加配置行</button></div>
+            <div class="lora-list" id="loraList"></div>
+            <p class="empty-hint hidden" id="loraEmpty">当前未启用 LoRA。<span class="h3-only">TE-Speed 可在高级参数中单独设置。</span></p>
+            <label class="field h3-only">
+              <span>LoRA 加载器</span>
+              <select id="loraLoader">
+                <option value="auto">自动（优先 LoRA Manager）</option>
+                <option value="official">ComfyUI 官方加载器</option>
+              </select>
+              <small>官方加载器按列表顺序加载启用项。导演台同时加载模型和 CLIP，其他模式仅加载模型。</small>
+            </label>
+          </div>
+        </details>
+
+        <details class="panel collapsible-panel h3-only">
+          <summary>
+            <span><span class="eyebrow">高级参数</span><strong>采样与 TE-Speed</strong></span>
+            <span class="summary-note">使用当前目录加速链</span>
+          </summary>
+          <div class="details-content advanced-params">
+            <!-- ===== 采样 ===== -->
+            <div class="param-group">
+              <div class="param-group-head"><span class="param-group-title">采样</span></div>
+              <div class="param-grid cols-3">
+                <label class="field">
+                  <span>采样步数</span>
+                  <input id="steps" type="number" min="1" max="50" value="8" inputmode="numeric">
+                </label>
+                <label class="field">
+                  <span>随机种子</span>
+                  <div class="input-with-button">
+                    <input id="seed" type="number" min="-1" max="2147483647" value="-1" inputmode="numeric">
+                    <button id="randomSeedButton" type="button" class="icon-button" title="生成随机种子">随机</button>
+                  </div>
+                  <small>留空或 -1 随机，0 为固定种子。</small>
+                </label>
+                <label class="field">
+                  <span>采样器</span>
+                  <!-- 两种选择方式并存：
+                       左边输入框可直接手写任意采样器名（保留原来的用法，自定义节点提供的采样器也能用）；
+                       右边下拉列出本机 ComfyUI 真实拥有的采样器，选中即回填到输入框，
+                       避免手打错名字导致提交被 ComfyUI 拒绝。
+                       下拉候选项与 datalist 共用同一次「扫描模型」的结果，不额外发请求。 -->
+                  <div class="input-with-button">
+                    <input id="samplerName" type="text" value="res_multistep" list="samplerNameOptions" autocomplete="off" placeholder="可直接输入名称">
+                    <select id="samplerNamePicker" class="sampler-picker" title="从本机 ComfyUI 的采样器列表中选择">
+                      <option value="">选择…</option>
+                    </select>
+                  </div>
+                  <datalist id="samplerNameOptions"></datalist>
+                  <small id="samplerNameHint">下拉列表取自本机 ComfyUI（点「扫描模型」后填充）。也可以直接在左边输入其它采样器名。</small>
+                </label>
+              </div>
+            </div>
+            <!-- ===== TE-Speed 加速 ===== -->
+            <div class="param-group hidden" id="seamAdvanced">
+              <div class="param-group-head"><span class="param-group-title">Seed Hunter 单次采样</span></div>
+              <label class="switch-control vram-clean-switch">
+                <input id="seamSla" type="checkbox">
+                <span class="switch-track" aria-hidden="true"></span>
+                <span><strong>SLA 稀疏注意力</strong><small>只在使用适配 SLA 的模型或 LoRA 时开启。续接默认使用 FL2VA、6 步，不自动添加 Turbo LoRA，不使用 TE-Speed 和 RTX 放大。</small></span>
+              </label>
+            </div>
+            <div class="param-group">
+              <div class="param-group-head"><span class="param-group-title">TE-Speed 加速</span></div>
+              <label class="switch-control vram-clean-switch">
+                <input id="teEnabled" type="checkbox" checked aria-describedby="teStatus">
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>
+                  <strong>允许 TE-Speed 加速</strong>
+                  <small id="teStatus" role="status">连接后检查接口。遇到已知版本错误时，工作站会跳过加速并重试一次。</small>
+                </span>
+              </label>
+              <button class="button ghost small-button hidden" type="button" id="teReset">已更新插件或 ComfyUI，清除不兼容记录</button>
+              <div class="param-grid cols-2">
+                <label class="field">
+                  <span>TE-Speed 加速模式</span>
+                  <!-- 这里的三项只是「服务端能力还没探测回来」时的兜底；真正的候选项由 JS 按
+                       /api/capabilities 回传的 TEspeedModes 重建（照读节点自己声明的 mode 候选），
+                       这样上游 TE-Speed 以后新增模式时前端自动跟随，不需要改前端代码。 -->
+                  <select id="teMode">
+                    <option value="standard" selected>standard（长采样加速）</option>
+                    <option value="4-step LoRA">4-step LoRA（4 步蒸馏）</option>
+                    <option value="8-step LoRA">8-step LoRA（8 步蒸馏）</option>
+                  </select>
+                  <small id="teModeHint">按 LoRA 的蒸馏类型选择加速策略。此处不会改变上方设置的采样步数。</small>
+                </label>
+                <label class="field">
+                  <span>TE-Speed 控制值</span>
+                  <input id="teControl" type="number" min="0" max="1" step="0.01" value="0.12">
+                </label>
+                <label class="field">
+                  <span>加速区间起点</span>
+                  <input id="tePercent1" type="number" min="0" max="1" step="0.05" value="0.1">
+                </label>
+                <label class="field">
+                  <span>加速区间终点</span>
+                  <input id="tePercent2" type="number" min="0" max="1" step="0.05" value="0.9">
+                </label>
+              </div>
+            </div>
+            <!-- ===== 画质增强 ===== -->
+            <div class="param-group">
+              <div class="param-group-head"><span class="param-group-title">画质增强</span></div>
+              <div class="param-grid cols-2">
+                <label class="field">
+                  <span>RTX 放大倍数</span>
+                  <select id="rtxUpscaleScale">
+                    <option value="1">1 倍（仅画质增强）</option>
+                    <option value="2" selected>2 倍</option>
+                    <option value="3">3 倍</option>
+                    <option value="4">4 倍</option>
+                  </select>
+                  <small>仅在开启右侧 RTX 放大开关后生效，1-4 倍。</small>
+                </label>
+                <label class="switch-control rtx-upscale-switch">
+                  <input id="rtxUpscale" type="checkbox">
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span>
+                    <strong>RTX 视频放大（NVIDIA）</strong>
+                    <small>视频合成后用 RTX Video Super Resolution 放大画面，音频保持不变。需要 RTX 显卡并安装 ComfyUI 官方 RTX Video 节点包；<strong>未安装时本项会自动禁用并取消勾选</strong>，视频按原分辨率正常输出，不影响出片。<strong>注意：本项同时会作用于本次生成上传的首帧 / 尾帧图片</strong>（图片按同一倍数先放大再送入模型，会更清晰但略微增加显存与耗时）。开启后建议把基础分辨率（百万像素）调低到 0.5 左右，速度更快、等效清晰度更高。</small>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <!-- ===== 显存管理 ===== -->
+            <div class="param-group">
+              <div class="param-group-head"><span class="param-group-title">显存管理</span></div>
+              <div class="param-grid">
+                <label class="switch-control vram-clean-switch">
+                  <input id="cleanVram" type="checkbox">
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span>
+                    <strong>自动清理显存</strong>
+                    <small><strong>默认关闭，保留模型以便连续生成。</strong>开启后，工作站会在提交任务前、任务结束且队列空闲时卸载模型，RTX 放大前也会尝试清理。任务结束后的清理需要本页面保持打开；队列繁忙时跳过。清理会影响同一 ComfyUI 实例中的所有模型，下次生成可能需要重新加载。</small>
+                  </span>
+                </label>
+              </div>
+            </div>
+            <div class="capability-note hidden" id="capabilityNote" role="status" aria-live="polite"></div>
+          </div>
+        </details>
+
+        <div class="generate-bar qwen-only">
+          <div>
+            <strong id="qSummary"></strong>
+            <span id="qSubmitNote">预检通过后提交到本地 ComfyUI，输出为 PNG。</span>
+          </div>
+          <button class="button primary generate-button" id="qGenerate" type="button">开始生成图片</button>
+        </div>
+        <div class="generate-bar h3-only">
+          <div>
+            <strong id="generationSummary">文生视频 · 5 秒 · 3:4</strong>
+            <span>提交后即使网络短暂断开，也会持续恢复查询，不会误报生成失败。</span>
+          </div>
+          <button class="button primary generate-button" id="generateButton" type="button">开始生成视频</button>
+        </div>
+      </section>
+
+      <aside class="tasks-column" aria-label="性能与生成任务">
+        <details class="panel collapsible-panel perf-panel" id="perfPanel" open data-state="connecting">
+          <summary aria-controls="perfContent">
+            <svg class="perf-icon" width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+            <strong>性能监控</strong>
+            <span class="perf-status" id="perfSummaryNote" role="status">正在连接</span>
+            <svg class="perf-chevron" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+          </summary>
+          <div class="perf-content" id="perfContent">
+            <div class="perf-grid" id="perfGrid" aria-label="本机硬件用量及最近 30 秒趋势"></div>
+            <div class="perf-foot">
+              <div class="perf-times"><span id="perfRange">最近 30 秒</span><span id="perfStamp">等待采样</span></div>
+              <button class="button ghost small-button" id="freeVramButton" type="button" aria-describedby="freeVramHint" title="队列空闲时卸载当前 ComfyUI 的模型并释放显存">清理显存</button>
+              <span id="freeVramHint" hidden>仅在队列空闲时卸载当前 ComfyUI 的模型，下次生成可能需要重新加载。</span>
+            </div>
+          </div>
+        </details>
+        <div class="tasks-scroll" aria-label="任务和环境自检">
+        <section class="panel tasks-panel">
+          <div class="section-heading compact-heading">
+            <div>
+              <span class="eyebrow">任务中心</span>
+              <h2>生成记录</h2>
+            </div>
+            <div class="task-header-actions">
+              <button class="button ghost small-button" id="refreshTasksButton" type="button">重新查询</button>
+              <button class="button danger small-button" id="clearTasksButton" type="button">清空当前任务</button>
+            </div>
+          </div>
+          <div class="task-list" id="taskList" aria-live="polite"></div>
+          <div class="empty-state" id="taskEmpty">
+            <div class="empty-visual" aria-hidden="true"></div>
+            <strong>还没有生成任务</strong>
+            <p>配置参数并提交后，进度和视频会显示在这里。</p>
+          </div>
+        </section>
+
+        <section class="panel workflow-status-panel qwen-only q-status">
+          <div class="self-check-head">
+            <div>
+              <span class="eyebrow">环境自检</span>
+              <h2>Qwen Image 2.1</h2>
+            </div>
+            <button type="button" class="button ghost small-button" id="qCheck">重新检测</button>
+          </div>
+          <p class="self-check-summary" id="qStatus" role="status">正在读取 ComfyUI 节点和模型…</p>
+          <ul class="q-checks" id="qChecks"></ul>
+          <button type="button" class="button ghost small-button dep-link" data-dep-current aria-haspopup="dialog">管理当前模式依赖</button>
+        </section>
+        <section class="panel workflow-status-panel h3-only">
+          <div class="self-check-head">
+            <div>
+              <span class="eyebrow">环境自检</span>
+              <h2>节点与依赖</h2>
+            </div>
+            <button type="button" class="button ghost small-button" id="selfCheckRefresh">重新检测</button>
+          </div>
+          <p class="self-check-summary" id="selfCheckSummary">正在读取 ComfyUI 节点列表…</p>
+          <ul class="self-check-modes" id="selfCheckModes"></ul>
+          <div class="self-check-packages" id="selfCheckPackages"></div>
+          <button type="button" class="button ghost small-button dep-link" data-dep-current aria-haspopup="dialog">管理当前模式依赖</button>
+        </section>
+
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <dialog class="dep-dialog" id="dependencyDialog" aria-labelledby="depTitle">
+    <div class="dep-shell">
+      <header class="dep-header">
+        <div class="dep-brand" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+        </div>
+        <div class="dep-title">
+          <h2 id="depTitle">环境依赖管理中心</h2>
+          <p id="depRuntime">读取当前 ComfyUI 环境</p>
+        </div>
+        <button class="button secondary small-button" type="button" id="depRefresh">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>重新检测
+        </button>
+        <button type="button" class="dep-close" id="depClose" aria-label="关闭依赖管理中心">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+      <div id="depNotice" role="status" hidden></div>
+      <section id="depOverview" hidden>
+        <div class="dep-overview" id="depSummary">
+          <span class="dep-sign" id="depSign" aria-hidden="true"></span>
+          <div class="dep-summary-text"><strong id="depHeadline"></strong><p id="depSubline"></p></div>
+          <select id="depScope" aria-label="筛选生成模式"><option value="all">全部生成模式</option></select>
+        </div>
+        <div class="dep-toolbar">
+          <div class="dep-tabs" role="group" aria-label="依赖分类">
+            <button type="button" data-dep-tab="packages" aria-pressed="true">节点包<span></span></button>
+            <button type="button" data-dep-tab="models" aria-pressed="false">模型文件<span></span></button>
+            <button type="button" data-dep-tab="environment" aria-pressed="false">运行环境<span></span></button>
+          </div>
+          <label class="dep-filter"><input type="checkbox" id="depIssues">只看异常</label>
+        </div>
+      </section>
+      <div id="depContent" class="dep-content" tabindex="0" aria-label="检测结果"></div>
+      <footer class="dep-footer" id="depFooter"></footer>
+    </div>
+  </dialog>
+
+  <dialog class="hybrid-redo" id="hybridRedoDialog" aria-labelledby="hybridRedoTitle">
+    <form method="dialog">
+      <header><span class="eyebrow">长视频导演台</span><h3 id="hybridRedoTitle">重做此镜</h3></header>
+      <p class="field-help" id="hybridRedoHint"></p>
+      <label class="field"><span>衔接方式</span>
+        <select id="hybridRedoTransition"></select>
+      </label>
+      <label class="field"><span>本镜提示词</span>
+        <textarea id="hybridRedoPrompt" rows="7" maxlength="12000" required></textarea>
+        <small>保留本镜时长、参考素材、角色设定和采样参数。重做使用新种子，不调用 AI 改写。</small>
+      </label>
+      <footer>
+        <button class="button secondary" value="cancel" formnovalidate>取消</button>
+        <button class="button primary" id="hybridRedoConfirm" value="render">确认重做</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="q-viewer" id="qViewer" aria-labelledby="qViewerTitle">
+    <header>
+      <strong id="qViewerTitle">生成结果</strong>
+      <button type="button" id="qCompare" class="button ghost small-button" aria-pressed="false">查看首图</button>
+      <a id="qDownload" class="button secondary small-button" download>下载成图</a>
+      <button type="button" id="qClose" class="remove-lora" aria-label="关闭预览">×</button>
+    </header>
+    <img id="qFull" alt="生成结果">
+  </dialog>
+  <dialog id="aiSettingsDialog" class="ai-settings-dialog settings-embedded" aria-labelledby="aiSettingsTitle">
+    <header class="ai-settings-dialog-header"><div><span class="eyebrow">AI / PREFERENCES</span><h2 id="aiSettingsTitle">AI 设置</h2></div><button type="button" class="ai-settings-close" data-ai-settings-close aria-label="关闭 AI 配置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+    <div id="aiSettingsContent" class="ai-settings-dialog-content"></div>
+    <footer id="aiSettingsFooter" class="ai-settings-dialog-footer" hidden></footer>
+  </dialog>
+  <aside id="studioAssistant" class="assistant" aria-label="悬浮创作助手">
+    <button type="button" id="assistantToggle" class="assistant-mascot" aria-expanded="false" aria-controls="assistantPanel"
+      title="小梦 · 点击对话 · 拖到左右边缘吸附，拖离恢复全身" aria-label="打开创作助手 小梦">
+      <img class="assistant-standing" src="/assets/assistant-oc.webp" alt="" draggable="false" width="90" height="90">
+      <span class="assistant-peek" aria-hidden="true"><img src="/assets/assistant-peek.webp" alt="" draggable="false"></span>
+    </button>
+    <section id="assistantPanel" aria-labelledby="assistantTitle" hidden>
+      <header class="assistant-head">
+        <div class="assistant-byline">
+          <strong id="assistantTitle">小梦</strong>
+          <span id="assistantProvider">正在读取模型…</span>
+        </div>
+        <button type="button" class="assistant-icon" id="assistantHistoryButton" aria-label="聊天记录" title="聊天记录" aria-controls="assistantHistory" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>
+        </button>
+        <button type="button" class="assistant-icon" id="assistantReset" aria-label="新对话" title="新对话，保留当前聊天记录">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button type="button" class="assistant-icon" id="assistantSettingsButton" aria-label="助手设置" title="助手设置"
+          data-ai-settings-section="assistant" aria-controls="aiSettingsDialog" aria-haspopup="dialog" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3 .5-1h3l.5 1 1 2 2.5.9 2.1-.4 1.6 2.7-1.4 1.7.2 2.1-.2 2.1 1.4 1.7-1.6 2.7-2.1-.4-2.5.9-1 2-.5 1h-3l-.5-1-1-2-2.5-.9-2.1.4-1.6-2.7 1.4-1.7L4 12l.2-2.1-1.4-1.7 1.6-2.7 2.1.4L9 5z"/><circle cx="12" cy="12" r="3.4"/></svg>
+        </button>
+        <button type="button" class="assistant-icon" id="assistantClose" aria-label="收起对话" title="收起对话">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg>
+        </button>
+      </header>
+      <section class="assistant-history" id="assistantHistory" aria-label="聊天记录" hidden>
+        <div class="assistant-history-top"><strong>聊天记录</strong><button type="button" class="assistant-link" id="assistantHistoryBack">返回对话</button></div>
+        <input id="assistantHistorySearch" type="search" placeholder="搜索标题或对话内容" aria-label="搜索聊天记录" autocomplete="off">
+        <div id="assistantHistoryWarning" role="alert" hidden></div>
+        <div id="assistantHistoryList" aria-live="polite"></div>
+        <div class="assistant-history-foot">仅保存在当前浏览器，按模型和接口分开。可选保存图片缩略图，不保存原图。续聊最多带上最近 8 轮文字。</div>
+      </section>
+      <div class="assistant-thread" id="assistantThread">
+        <div class="assistant-welcome" id="assistantWelcome">
+          <h3 id="assistantGreeting">今天想做点什么？</h3>
+          <div class="assistant-ideas">
+            <button type="button" data-idea="用 Qwen 生成一张图片，画面是"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 4-4 3 3 5-6 5 5"/></svg>生成图片</button>
+            <button type="button" data-idea="用 H3 做一段 8 秒的视频，内容是"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="12" height="14" rx="3"/><path d="m15 10 6-4v12l-6-4z"/></svg>制作视频</button>
+            <button type="button" id="assistantReferenceIdea" data-idea="参考我添加的素材，保留主体，" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 9 8-5 8 5-8 5zM4 13l8 5 8-5M4 17l8 5 8-5"/></svg>参考创作</button>
+            <button type="button" id="assistantShotsIdea" data-idea="用长视频导演台编排一段 20 秒的故事，共两镜。故事是"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M9 10v9M15 10v9M7 5 5 10m8-5-2 5m8-5-2 5"/></svg>编排分镜</button>
+            <button type="button" class="assistant-film-idea" title="Qwen 画角色和分镜，再用 H3 制作整片" data-idea="先用 Qwen 画角色和分镜图，再用 H3 长视频导演台制作 30 秒短片。故事是"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5v16H4zM15 4h5v16h-5M9 7h6M9 17h6M2 9h4m-4 6h4m12-6h4m-4 6h4"/><path d="m11 10 3 2-3 2z"/></svg>分镜成片</button>
+          </div>
+          <button type="button" class="assistant-link" id="assistantSetup" hidden>设置对话模型与 API 密钥 →</button>
+        </div>
+        <div id="assistantLog" role="log" aria-live="polite" aria-relevant="additions"></div>
+      </div>
+      <form id="assistantForm" class="assistant-compose">
+        <div id="assistantStorageStatus" role="status" hidden></div>
+        <div id="assistantRecallStatus" role="status" hidden></div>
+        <div id="assistantOptions" role="group" aria-label="聊天选项" hidden>
+          <button type="button" id="assistantUseCurrent" title="带入工作台当前模式已选择的素材">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v11H3zM5 5h14M8 2h8M3 16l5-5 5 5 3-3 5 5"/></svg>添加工作台素材
+          </button>
+          <hr>
+          <label title="收到有效的单图方案后自动预检并生成。说「只看方案」可跳过。">单图自动生成<input type="checkbox" id="assistantAutoImage" checked></label>
+          <label id="assistantDirectLabel">本条直接生成<input type="checkbox" id="assistantDirect"></label>
+          <label title="下一条先用 Qwen 画角色和分镜，再由 H3 制作整片">角色分镜成片<input type="checkbox" id="assistantStoryboard"></label>
+          <hr>
+          <label title="发送文字时附上当前提示词、分镜及 H3 和 Qwen 的生成参数，包括模型、种子、LoRA 和 TE 设置。不会自动发送工作台素材。">带上工作台草稿<input type="checkbox" id="assistantIncludeDraft" checked></label>
+          <label title="在本浏览器保留发给模型的图片缩略图。仅供本机生成的图片和原图不会写入记录。">保留聊天缩略图<input type="checkbox" id="assistantKeepPreview"></label>
+          <hr>
+          <button type="button" id="assistantResetLayout" title="恢复聊天框默认大小和位置">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 2 8"/></svg>重置窗口
+          </button>
+        </div>
+        <div class="assistant-composer">
+          <div id="assistantAttachments" role="group" aria-label="待发送的素材" hidden></div>
+          <textarea id="assistantInput" rows="2" maxlength="12000" aria-label="创作需求" placeholder="发消息，或粘贴、拖入图片…" title="Enter 发送，Shift + Enter 换行" autocomplete="off"></textarea>
+          <div class="assistant-tools">
+            <input id="assistantFiles" hidden type="file" multiple accept="image/png,image/jpeg,image/webp,video/*,audio/*">
+            <button type="button" class="assistant-icon" id="assistantAttach" aria-label="添加素材" title="添加图片、视频或音频，也可粘贴或拖入图片">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11-8.4 8.5a6 6 0 0 1-8.5-8.6L13 2.8a4 4 0 1 1 5.6 5.7L10 17a2 2 0 1 1-2.8-2.8l8-8"/></svg>
+            </button>
+            <button type="button" class="assistant-icon" id="assistantOptionsButton" aria-controls="assistantOptions" aria-expanded="false" aria-label="聊天选项" title="聊天选项">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h8m4 0h4"/><circle cx="11" cy="7" r="2.3"/><circle cx="14" cy="17" r="2.3"/></svg>
+            </button>
+            <label id="assistantImagePolicy" hidden>
+              <input type="checkbox" id="assistantShareImages" aria-label="把预览图发给对话模型">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path class="assistant-eye-off" d="M3 3l18 18"/></svg>
+              <span id="assistantShareLabel">发给模型</span>
+            </label>
+            <span id="assistantPrivacy">单图自动</span>
+            <button type="submit" class="assistant-icon" id="assistantSend" aria-label="发送消息" title="发送 · Enter" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+            </button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </aside>
+  <dialog id="assistantPhotoViewer" aria-label="查看聊天图片">
+    <img id="assistantPhoto" alt="">
+    <button type="button" id="assistantPhotoClose" aria-label="关闭图片预览" title="关闭 · Esc" autofocus>×</button>
+    <button type="button" id="assistantPhotoPrev" aria-label="上一张" title="上一张 · ←">‹</button>
+    <button type="button" id="assistantPhotoNext" aria-label="下一张" title="下一张 · →">›</button>
+    <div class="assistant-photo-bar">
+      <span id="assistantPhotoCount" aria-live="polite"></span>
+      <button type="button" id="assistantPhotoAttach" hidden>重新附图</button>
+    </div>
+  </dialog>
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <script type="module" src="/assets/workstation.js?v=20261231-13"></script>
+</body>
+</html>

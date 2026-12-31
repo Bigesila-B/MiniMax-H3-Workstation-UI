@@ -3,12 +3,16 @@
 Thumbs.db
 Desktop.ini
 
-# 真实 AI 配置只保留本机；仓库与发行包只提供 example 示例
-AI提示词配置.json
-AI提示词配置*.local.json
-AI提示词配置*.secret.json
-AI提示词配置.json.bak
-AI提示词配置.json.*.tmp
+# 仅发布根目录的空密钥示例，排除本机配置、另存副本及备份
+AI提示词配置*.json*
+!/AI提示词配置.example.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
 
 # 通用环境目录
 node_modules/
@@ -31,3 +35,6 @@ tmp/
 
 # LoRA library metadata, uploaded previews and recoverable deleted models
 .lora-library/
+
+# Per-ComfyUI TE-Speed compatibility markers
+.te-speed/

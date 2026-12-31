@@ -2,14 +2,21 @@
   "说明": [
     "这是公开示例，不包含真实的 API 地址或密钥。",
     "首次启动工作站时会复制为本机的 AI提示词配置.json，已有配置不会被覆盖。",
-    "点击主页面 AI 提示词选配区的齿轮，在弹窗中填写自己的模型 ID、接口地址和 API Key 后保存。",
+    "点击顶栏「AI 设置」，在「LLM 模型」填写模型 ID、接口地址和 API 密钥。保存后密钥只显示 ***。",
     "AI提示词配置.json 及其备份只保留本机，不要提交到 GitHub。"
   ],
   "默认模型": "your-model-id",
   "默认模板": "general-video",
+  "创作助手": {
+    "name": "小梦",
+    "model_id": "",
+    "system_prompt": ""
+  },
   "模型": [
     {
       "id": "your-model-id",
+      "protocol": "openai-chat",
+      "reasoning_effort": "auto",
       "url": "https://api.example.com/v1",
       "api_key": "",
       "supports_images": true,

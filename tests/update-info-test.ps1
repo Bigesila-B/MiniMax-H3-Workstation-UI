@@ -1,11 +1,8 @@
-﻿# Extract the shipping update function; no network requests or live-server changes.
+﻿# Load the shipping update module; no network requests or live-server changes.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
 $projectRoot = Split-Path $PSScriptRoot -Parent
-$ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $projectRoot 'server.ps1'), [ref]$null, [ref]$null)
-$fn = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-UpdateInfo' }, $true)
-if (-not $fn) { throw 'Missing Get-UpdateInfo function' }
-. ([scriptblock]::Create($fn.Extent.Text))
+. (Join-Path $projectRoot 'server\updates.ps1')
 $script:Config = [pscustomobject]@{ '当前版本' = 'v20260922'; 'GitHub仓库' = 'Bigesila-B/MiniMax-H3-Workstation-UI'; '分支' = 'main' }
 $script:ReleaseAvailable = $true
 $script:LatestTag = 'v20261012'

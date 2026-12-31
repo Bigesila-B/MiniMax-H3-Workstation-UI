@@ -1,14 +1,8 @@
 ﻿# Exercise first-run privacy without reading or writing the personal configuration.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
-$ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $projectRoot 'server.ps1'), [ref]$null, [ref]$null)
-foreach ($name in @('Get-AiPromptConfigPath', 'Initialize-AiPromptConfig')) {
-    $functionName = $name
-    $node = $ast.Find({ param($entry) $entry -is [Management.Automation.Language.FunctionDefinitionAst] -and $entry.Name -eq $functionName }, $true)
-    if (-not $node) { throw "Missing function: $name" }
-    . ([scriptblock]::Create($node.Extent.Text))
-}
-$fixture = Join-Path $projectRoot ('.workbuddy/tmp/ai-bootstrap-' + [Guid]::NewGuid().ToString('N'))
+. (Join-Path $projectRoot 'server\ai-prompts.ps1')
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('h3-ai-bootstrap-' + [Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($fixture)
 $root = $fixture
 $configPath = Join-Path $root 'AI提示词配置.json'
@@ -42,4 +36,11 @@ try {
     Assert-Check 'A missing example leaves configuration creation to the editor' (-not (Test-Path -LiteralPath (Join-Path $root 'AI提示词配置.json')))
 } finally {
     $env:WORKSTATION_AI_CONFIG = $previousOverride
+    # Delete only the three fixture files we created. All directory cleanup is nonrecursive.
+    foreach ($relative in @('AI提示词配置.json', 'AI提示词配置.example.json', 'override/AI提示词配置.example.json')) {
+        [IO.File]::Delete((Join-Path $fixture $relative))
+    }
+    foreach ($folder in @((Join-Path $fixture 'override'), (Join-Path $fixture 'no-example'), $fixture)) {
+        if ([IO.Directory]::Exists($folder)) { [IO.Directory]::Delete($folder, $false) }
+    }
 }
